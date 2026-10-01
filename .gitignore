@@ -35,3 +35,6 @@ Thumbs.db
 # Local databases
 *.db
 *.db-journal
+
+# Generated Prisma Client
+backend/src/generated/prisma/
