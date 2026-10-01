@@ -119,7 +119,7 @@ JapiimEscola/
 ├── docs/
 ├── scripts/
 ├── .github/
-├── docker-compose.yml
+├── compose.yaml
 ├── .editorconfig
 ├── .gitattributes
 ├── .gitignore
@@ -312,10 +312,211 @@ Projeto desenvolvido por estudantes da disciplina de **Oficina de Integração**
 
 ---
 
+## Configuração do ambiente de desenvolvimento
+
+### Pré-requisitos
+
+Antes de configurar o projeto, tenha instalado:
+
+- Git;
+- Node.js na versão indicada em `.nvmrc`;
+- npm;
+- Docker Desktop com Docker Compose.
+
+O ambiente atualmente validado utiliza:
+
+- Node.js 24.15.0;
+- React + TypeScript + Vite no frontend;
+- Node.js + TypeScript + Express no backend;
+- PostgreSQL 17 em Docker;
+- Prisma ORM 7.
+
+### Configuração inicial no Windows
+
+Após clonar o repositório, acesse a raiz do projeto:
+
+```powershell
+git clone https://github.com/Bonidia/JapiimEscola.git
+cd JapiimEscola
+```
+
+Execute o script de configuração:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+```
+
+Na primeira execução, caso o arquivo `.env` ainda não exista, o script cria uma cópia de `.env.example` e encerra a execução para que as variáveis locais sejam configuradas.
+
+Abra o arquivo:
+
+```powershell
+code .env
+```
+
+Substitua os valores de exemplo, especialmente a senha do PostgreSQL, mantendo `POSTGRES_PASSWORD` e `DATABASE_URL` consistentes entre si.
+
+Exemplo:
+
+```dotenv
+POSTGRES_DB=japiim
+POSTGRES_USER=japiim
+POSTGRES_PASSWORD=uma_senha_local
+POSTGRES_PORT=5433
+
+DATABASE_URL=postgresql://japiim:uma_senha_local@localhost:5433/japiim
+```
+
+O arquivo `.env` contém configurações locais e não deve ser versionado.
+
+Depois de configurá-lo, execute novamente:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+```
+
+O script realiza automaticamente as principais etapas de preparação do ambiente:
+
+1. verifica Git, Node.js, npm, Docker e Docker Compose;
+2. verifica a versão do Node.js definida pelo projeto;
+3. valida as variáveis de ambiente;
+4. instala as dependências do frontend e do backend com `npm ci`;
+5. inicia o PostgreSQL com Docker Compose;
+6. aguarda o banco ficar saudável;
+7. gera e valida o Prisma Client;
+8. testa a conexão entre backend e PostgreSQL;
+9. executa o typecheck e o build do backend;
+10. executa o lint e o build do frontend.
+
+Ao final, a mensagem `Ambiente do Japiim configurado com sucesso` indica que as verificações foram concluídas.
+
+### Executando o projeto
+
+#### Frontend
+
+Em um terminal:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+O servidor de desenvolvimento do Vite é disponibilizado normalmente em:
+
+```text
+http://localhost:5173
+```
+
+#### Backend
+
+Em outro terminal:
+
+```powershell
+cd backend
+npm run dev
+```
+
+A API é disponibilizada em:
+
+```text
+http://localhost:3000
+```
+
+O endpoint de verificação da API é:
+
+```text
+http://localhost:3000/health
+```
+
+### Banco de dados
+
+O PostgreSQL do Japiim é executado em um container Docker.
+
+Por padrão, `.env.example` utiliza a porta `5433` do computador para evitar conflito com instalações locais do PostgreSQL.
+
+Para verificar o estado dos serviços:
+
+```powershell
+docker compose ps
+```
+
+Para iniciar os serviços:
+
+```powershell
+docker compose up -d
+```
+
+Para parar os serviços preservando os dados:
+
+```powershell
+docker compose down
+```
+
+Não utilize:
+
+```powershell
+docker compose down -v
+```
+
+a menos que exista a intenção explícita de remover também o volume e apagar os dados locais do banco.
+
+### Prisma
+
+O Prisma Client é gerado localmente e não é versionado no repositório.
+
+Para validar o schema:
+
+```powershell
+cd backend
+npm run prisma:validate
+```
+
+Para gerar novamente o Prisma Client:
+
+```powershell
+npm run prisma:generate
+```
+
+Para testar a conexão entre o backend e o PostgreSQL:
+
+```powershell
+npm run db:check
+```
+
+### Validações do backend
+
+Dentro de `backend`:
+
+```powershell
+npm run typecheck
+npm run build
+```
+
+### Validações do frontend
+
+Dentro de `frontend`:
+
+```powershell
+npm run lint
+npm run build
+```
+
+### Dependências
+
+As dependências são instaladas de forma reproduzível pelo script utilizando os arquivos `package-lock.json` e o comando:
+
+```powershell
+npm ci
+```
+
+O backend pode apresentar avisos de segurança referentes a dependências transitivas do Prisma. Não execute `npm audit fix --force` sem revisar previamente as alterações propostas, pois o comando pode realizar mudanças incompatíveis de versão.
+
+---
+
 ## Status do projeto
 
 🚧 **Em desenvolvimento**
 
-O projeto encontra-se atualmente em fase de estruturação do repositório e preparação do ambiente de desenvolvimento.
+A estrutura inicial do repositório e o ambiente de desenvolvimento foram configurados.
 
-As funcionalidades do MVP serão implementadas progressivamente ao longo do desenvolvimento.
+O projeto encontra-se agora na fase de implementação progressiva das funcionalidades previstas para o MVP.
