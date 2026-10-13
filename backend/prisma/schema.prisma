@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -5,4 +6,263 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+/// Dados básicos de conta.
+model Usuario {
+  id           String  @id @default(uuid()) @db.Uuid
+  nomeCompleto String  @map("nome_completo") @db.VarChar(150)
+  email        String  @unique @db.VarChar(100)
+  senhaHash    String  @map("senha_hash") @db.VarChar(255)
+  /// PARTICIPANTE, AUTOR ou ADMINISTRADOR.
+  perfilAcesso String  @map("perfil_acesso") @db.VarChar(50)
+
+  participante Participante?
+
+  @@map("usuarios")
+}
+
+/// Participante.
+model Participante {
+  usuarioId                          String  @id @map("usuario_id") @db.Uuid
+  cpf                                String  @unique @db.VarChar(11)
+  /// EDUCADOR, ESTUDANTE ou OUTRO.
+  categoria                          String  @db.VarChar(50)
+  estado                             String  @db.VarChar(100)
+  municipio                          String  @db.VarChar(150)
+  telefone                           String? @db.VarChar(30)
+  consentimentoPrivacidade           Boolean @default(false) @map("consentimento_privacidade")
+  orientacaoPrimeiroAcessoConcluida  Boolean @default(false) @map("orientacao_primeiro_acesso_concluida")
+  // Campos condicionais por categoria (validados na aplicação):
+  //  - EDUCADOR : instituicao, rede_ensino, nivel_atuacao, tempo_experiencia, perfil_comunidade
+  //  - ESTUDANTE: instituicao, rede_ensino, nivel_ensino, perfil_comunidade
+  //  - OUTRO    : contexto_livre
+  instituicao       String? @db.VarChar(150)
+  redeEnsino        String? @map("rede_ensino") @db.VarChar(100)
+  nivelAtuacao      String? @map("nivel_atuacao") @db.VarChar(100)
+  nivelEnsino       String? @map("nivel_ensino") @db.VarChar(100)
+  tempoExperiencia  String? @map("tempo_experiencia") @db.VarChar(100)
+  perfilComunidade  String? @map("perfil_comunidade") @db.VarChar(150)
+  contextoLivre     String? @map("contexto_livre") @db.Text
+
+  usuario                Usuario                 @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  identidadeLongitudinal IdentidadeLongitudinal?
+  certificados           Certificado[]
+
+  @@map("participantes")
+}
+
+/// Identificação anonima dos participantes.
+model IdentidadeLongitudinal {
+  id                      String @id @default(uuid()) @db.Uuid
+  participanteUsuarioId   String @unique @map("participante_usuario_id") @db.Uuid
+  identificadorPseudonimo String @unique @map("identificador_pseudonimo") @db.VarChar(100)
+
+  participante        Participante        @relation(fields: [participanteUsuarioId], references: [usuarioId], onDelete: Cascade)
+  progressos          ProgressoUsuario[]
+  respostasAtividades RespostaAtividade[]
+  tentativas          Tentativa[]
+
+  @@map("identidades_longitudinais")
+}
+
+/// Formações do catálogo.
+model Formacao {
+  id        String  @id @default(uuid()) @db.Uuid
+  titulo    String  @db.VarChar(150)
+  descricao String? @db.Text
+
+  micromodulos FormacaoMicromodulo[]
+
+  @@map("formacoes")
+}
+
+/// Tabela que representa a relação N:N entre formações e micromódulos.
+model FormacaoMicromodulo {
+  id            String @id @default(uuid()) @db.Uuid
+  formacaoId    String @map("formacao_id") @db.Uuid
+  micromoduloId String @map("micromodulo_id") @db.Uuid
+  /// Ordem recomendada do micromódulo dentro da formação.
+  ordem         Int
+
+  formacao    Formacao    @relation(fields: [formacaoId], references: [id], onDelete: Cascade)
+  micromodulo Micromodulo @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+
+  @@unique([formacaoId, micromoduloId])
+  @@unique([formacaoId, ordem])
+  @@map("formacao_micromodulos")
+}
+
+/// Micromódulos do catálogo.
+model Micromodulo {
+  id                     String @id @default(uuid()) @db.Uuid
+  titulo                 String @db.VarChar(150)
+  duracaoEstimadaMinutos Int?   @map("duracao_estimada_minutos")
+
+  formacoes        FormacaoMicromodulo[]
+  unidadesConteudo UnidadeConteudo[]
+  atividade        Atividade?
+  avaliacoes       Avaliacao[]
+  questoes         Questao[]
+  progressos       ProgressoUsuario[]
+  certificados     Certificado[]
+
+  @@map("micromodulos")
+}
+
+/// Unidades de conteúdo de um micromódulo.
+model UnidadeConteudo {
+  id            String  @id @default(uuid()) @db.Uuid
+  micromoduloId String  @map("micromodulo_id") @db.Uuid
+  /// Tipo do conteúdo: TEXTO, IMAGEM, SLIDE ou VIDEO.
+  tipoConteudo  String  @map("tipo_conteudo") @db.VarChar(50)
+  ordem         Int
+  conteudoTexto String? @map("conteudo_texto") @db.Text
+  urlMidia      String? @map("url_midia") @db.VarChar(255)
+
+  micromodulo       Micromodulo        @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  progressosRetomada ProgressoUsuario[] @relation("UnidadeRetomada")
+
+  @@unique([micromoduloId, ordem])
+  @@map("unidades_conteudo")
+}
+
+/// Pprogresso do participante em cada micromódulo.
+model ProgressoUsuario {
+  id                     String  @id @default(uuid()) @db.Uuid
+  identidadeLongitudinalId String @map("identidade_longitudinal_id") @db.Uuid
+  micromoduloId          String  @map("micromodulo_id") @db.Uuid
+  percentualProgresso    Int     @default(0) @map("percentual_progresso")
+  unidadeRetomadaId      String? @map("unidade_retomada_id") @db.Uuid
+  concluido              Boolean @default(false)
+
+  identidade      IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
+  micromodulo     Micromodulo            @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  unidadeRetomada UnidadeConteudo?       @relation("UnidadeRetomada", fields: [unidadeRetomadaId], references: [id])
+
+  @@unique([identidadeLongitudinalId, micromoduloId])
+  @@map("progresso_usuario")
+}
+
+/// Atividade de aprendizagem associada ao micromódulo (zero ou uma).
+model Atividade {
+  id            String  @id @default(uuid()) @db.Uuid
+  micromoduloId String  @unique @map("micromodulo_id") @db.Uuid
+  obrigatoria   Boolean @default(true)
+  enunciado     String  @db.Text
+
+  micromodulo Micromodulo         @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  respostas   RespostaAtividade[]
+
+  @@map("atividades")
+}
+
+/// Resposta do participante à atividade de aprendizagem.
+model RespostaAtividade {
+  id                       String    @id @default(uuid()) @db.Uuid
+  identidadeLongitudinalId String    @map("identidade_longitudinal_id") @db.Uuid
+  atividadeId              String    @map("atividade_id") @db.Uuid
+  respostaTexto            String?   @map("resposta_texto") @db.Text
+  feedbackGerado           String?   @map("feedback_gerado") @db.Text
+  dataResposta             DateTime? @map("data_resposta") @db.Timestamp(6)
+
+  identidade IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
+  atividade  Atividade              @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+
+  @@unique([atividadeId, identidadeLongitudinalId])
+  @@map("respostas_atividades")
+}
+
+/// Avaliação diagnóstica ou final associada a um micromódulo.
+model Avaliacao {
+  id            String @id @default(uuid()) @db.Uuid
+  micromoduloId String @map("micromodulo_id") @db.Uuid
+  /// Tipo da avaliação: DIAGNOSTICO ou AVALIACAO_FINAL.
+  tipo          String @db.VarChar(50)
+
+  micromodulo Micromodulo @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  tentativas  Tentativa[]
+
+  @@unique([micromoduloId, tipo])
+  @@map("avaliacoes")
+}
+
+/// Questões compartilhadas pelo diagnóstico e pela avaliação final do micromódulo.
+model Questao {
+  id            String @id @default(uuid()) @db.Uuid
+  micromoduloId String @map("micromodulo_id") @db.Uuid
+  enunciado     String @db.Text
+
+  micromodulo  Micromodulo  @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  alternativas Alternativa[]
+  respostas    Resposta[]
+
+  @@map("questoes")
+}
+
+/// Alternativas de resposta pertencentes a uma questão.
+model Alternativa {
+  id        String  @id @default(uuid()) @db.Uuid
+  questaoId String  @map("questao_id") @db.Uuid
+  texto     String  @db.Text
+  isCorreta Boolean @default(false) @map("is_correta")
+
+  questao   Questao    @relation(fields: [questaoId], references: [id], onDelete: Cascade)
+  respostas Resposta[]
+
+  // Chave composta usada pela FK composta das respostas, garantindo que a alternativa escolhida pertence à questão respondida.
+  @@unique([id, questaoId])
+  @@map("alternativas")
+}
+
+/// Tentativas realizadas nas avaliações de cada micromódulo.
+model Tentativa {
+  id                       String    @id @default(uuid()) @db.Uuid
+  identidadeLongitudinalId String    @map("identidade_longitudinal_id") @db.Uuid
+  avaliacaoId              String    @map("avaliacao_id") @db.Uuid
+  numeroTentativa          Int       @map("numero_tentativa")
+  /// Estado da tentativa: EM_ANDAMENTO ou CONCLUIDA.
+  status                   String    @db.VarChar(50)
+  nota                     Decimal?  @db.Decimal(5, 2)
+  dataRealizacao           DateTime? @map("data_realizacao") @db.Timestamp(6)
+
+  identidade IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
+  avaliacao  Avaliacao              @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
+  respostas  Resposta[]
+
+  @@unique([identidadeLongitudinalId, avaliacaoId, numeroTentativa])
+  @@map("tentativas")
+}
+
+/// Respostas dadas às questões em cada tentativa.
+model Resposta {
+  id           String @id @default(uuid()) @db.Uuid
+  tentativaId  String @map("tentativa_id") @db.Uuid
+  questaoId    String @map("questao_id") @db.Uuid
+  alternativaId String @map("alternativa_id") @db.Uuid
+
+  tentativa Tentativa @relation(fields: [tentativaId], references: [id], onDelete: Cascade)
+  questao   Questao   @relation(fields: [questaoId], references: [id])
+  // FK composta → alternativas(id, questao_id): a alternativa escolhida precisa pertencer à questão respondida.
+  alternativa Alternativa @relation(fields: [alternativaId, questaoId], references: [id, questaoId])
+
+  @@unique([tentativaId, questaoId])
+  @@map("respostas")
+}
+
+/// Certificados emitidos ao participante após o encerramento da avaliação final.
+model Certificado {
+  id                    String   @id @default(uuid()) @db.Uuid
+  participanteUsuarioId String   @map("participante_usuario_id") @db.Uuid
+  micromoduloId         String   @map("micromodulo_id") @db.Uuid
+  /// Tipo do certificado: PARTICIPACAO ou APROVACAO.
+  tipo                  String   @db.VarChar(50)
+  codigoValidacao       String   @unique @map("codigo_validacao") @db.VarChar(100)
+  dataEmissao           DateTime @map("data_emissao") @db.Timestamp(6)
+
+  participante Participante @relation(fields: [participanteUsuarioId], references: [usuarioId], onDelete: Cascade)
+  micromodulo  Micromodulo  @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+
+  @@unique([participanteUsuarioId, micromoduloId])
+  @@map("certificados")
 }
