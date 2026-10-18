@@ -1,0 +1,122 @@
+import { prisma } from '../lib/prisma.js'
+import { conflict, notFound } from '../errors/app-error.js'
+import type { QuestaoInput } from '../schemas/questao.schemas.js'
+
+function temCodigoPrisma(error: unknown, codigo: string) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === codigo
+}
+
+// possuiRespostas indica se a questão já foi respondida em alguma tentativa; nesse
+// caso ela não pode mais ser alterada nem excluída.
+const camposQuestao = {
+  id: true,
+  micromoduloId: true,
+  enunciado: true,
+  alternativas: {
+    orderBy: { id: 'asc' },
+    select: { id: true, texto: true, isCorreta: true },
+  },
+  _count: { select: { respostas: true } },
+} as const
+
+type QuestaoComContagem = {
+  _count: { respostas: number }
+}
+
+function formatarQuestao<T extends QuestaoComContagem>({ _count, ...questao }: T) {
+  return { ...questao, possuiRespostas: _count.respostas > 0 }
+}
+
+async function garantirMicromodulo(id: string) {
+  const micromodulo = await prisma.micromodulo.findUnique({ where: { id }, select: { id: true } })
+  if (!micromodulo) throw notFound('Micromódulo não encontrado.')
+}
+
+// RF03/RF05 — banco de questões do micromódulo, com o gabarito.
+export async function listarQuestoes(micromoduloId: string) {
+  await garantirMicromodulo(micromoduloId)
+
+  const questoes = await prisma.questao.findMany({
+    where: { micromoduloId },
+    orderBy: { id: 'asc' },
+    select: camposQuestao,
+  })
+
+  return questoes.map(formatarQuestao)
+}
+
+export async function buscarQuestao(micromoduloId: string, questaoId: string) {
+  const questao = await prisma.questao.findFirst({
+    where: { id: questaoId, micromoduloId },
+    select: camposQuestao,
+  })
+
+  if (!questao) throw notFound('Questão não encontrada.')
+  return formatarQuestao(questao)
+}
+
+export async function criarQuestao(micromoduloId: string, input: QuestaoInput) {
+  await garantirMicromodulo(micromoduloId)
+
+  const questao = await prisma.questao.create({
+    data: {
+      micromoduloId,
+      enunciado: input.enunciado,
+      alternativas: { create: input.alternativas },
+    },
+    select: camposQuestao,
+  })
+
+  return formatarQuestao(questao)
+}
+
+// As respostas dos participantes são dados de pesquisa (RF18): alterar o enunciado
+// ou o gabarito de uma questão já respondida mudaria o significado delas.
+async function garantirSemRespostas(micromoduloId: string, questaoId: string, acao: string) {
+  const questao = await buscarQuestao(micromoduloId, questaoId)
+  if (questao.possuiRespostas) {
+    throw conflict(`A questão já foi respondida por participantes e não pode ser ${acao}.`)
+  }
+}
+
+// Substitui o enunciado e o conjunto completo de alternativas.
+export async function atualizarQuestao(
+  micromoduloId: string,
+  questaoId: string,
+  input: QuestaoInput,
+) {
+  await garantirSemRespostas(micromoduloId, questaoId, 'alterada')
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.alternativa.deleteMany({ where: { questaoId } })
+      await tx.questao.update({
+        where: { id: questaoId },
+        data: { enunciado: input.enunciado, alternativas: { create: input.alternativas } },
+      })
+    })
+  } catch (error) {
+    // Uma resposta registrada entre a verificação e a gravação bloqueia a exclusão
+    // das alternativas pela chave estrangeira.
+    if (temCodigoPrisma(error, 'P2003')) {
+      throw conflict('A questão já foi respondida por participantes e não pode ser alterada.')
+    }
+    throw error
+  }
+
+  return buscarQuestao(micromoduloId, questaoId)
+}
+
+export async function removerQuestao(micromoduloId: string, questaoId: string) {
+  await garantirSemRespostas(micromoduloId, questaoId, 'excluída')
+
+  try {
+    await prisma.questao.delete({ where: { id: questaoId } })
+  } catch (error) {
+    if (temCodigoPrisma(error, 'P2003')) {
+      throw conflict('A questão já foi respondida por participantes e não pode ser excluída.')
+    }
+    if (temCodigoPrisma(error, 'P2025')) throw notFound('Questão não encontrada.')
+    throw error
+  }
+}
