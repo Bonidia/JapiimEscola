@@ -1,0 +1,37 @@
+import type { Request, Response } from 'express'
+import { gerarCsv } from '../lib/csv.js'
+import { exportacaoParamSchema, exportacaoQuerySchema } from '../schemas/exportacao.schemas.js'
+import {
+  exportarRespostas,
+  exportarTentativas,
+  exportarResultados,
+} from '../services/exportacao.service.js'
+
+const geradores = {
+  respostas: exportarRespostas,
+  tentativas: exportarTentativas,
+  resultados: exportarResultados,
+}
+
+// RF11 — devolve o conjunto como arquivo para download (CSV ou JSON).
+// Os parâmetros de rota e a query são validados aqui; um ZodError segue para o errorHandler (422).
+export async function getExportacao(request: Request, response: Response) {
+  const { conjunto } = exportacaoParamSchema.parse(request.params)
+  const filtros = exportacaoQuerySchema.parse(request.query)
+
+  const { colunas, linhas } = await geradores[conjunto](filtros)
+  const nomeArquivo = `japiim-${conjunto}-${new Date().toISOString().slice(0, 10)}`
+
+  // Dados de pesquisa não devem ficar guardados em cache de navegador ou proxy.
+  response.set('Cache-Control', 'no-store')
+
+  if (filtros.formato === 'json') {
+    response.attachment(`${nomeArquivo}.json`)
+    response.status(200).json(linhas)
+    return
+  }
+
+  response.attachment(`${nomeArquivo}.csv`)
+  response.type('text/csv; charset=utf-8')
+  response.status(200).send(gerarCsv(colunas, linhas))
+}
