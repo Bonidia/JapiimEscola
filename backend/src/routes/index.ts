@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { healthRoutes } from './health.routes.js'
+import { unidadeConteudoRoutes } from './unidadeConteudo.routes.js'
 import { micromoduloRoutes } from './micromodulo.routes.js'
 import { formacaoRoutes } from './formacao.routes.js'
 
@@ -11,6 +12,7 @@ routes.use('/health', healthRoutes)
 export const apiV1 = Router()
 routes.use('/api/v1', apiV1)
 
+apiV1.use('/micromodulos/:micromoduloId/unidades', unidadeConteudoRoutes)
 apiV1.use('/micromodulos', micromoduloRoutes)
 apiV1.use('/formacoes', formacaoRoutes)
 
