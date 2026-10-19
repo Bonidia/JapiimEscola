@@ -1,5 +1,4 @@
-// Embaralha uma cópia do array (Fisher-Yates). Usado para apresentar as questões
-// do diagnóstico e da avaliação em ordem aleatória.
+// Embaralha uma cópia do array (Fisher-Yates). Usado para apresentar as questões do diagnóstico e da avaliação em ordem aleatória.
 export function embaralhar<T>(itens: readonly T[]): T[] {
   const copia = [...itens]
   for (let i = copia.length - 1; i > 0; i--) {

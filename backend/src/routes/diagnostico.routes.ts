@@ -4,7 +4,7 @@ import { validate } from '../middlewares/validate.js'
 import { enviarDiagnosticoSchema } from '../schemas/diagnostico.schemas.js'
 import { getDiagnostico, postDiagnostico } from '../controllers/diagnostico.controller.js'
 
-// Montado em /micromodulos/:micromoduloId/diagnostico; mergeParams expõe o micromoduloId.
+// Montado em /micromodulos/:micromoduloId/diagnostico
 export const diagnosticoRoutes = Router({ mergeParams: true })
 
 // Fluxo do participante: exige apenas usuário autenticado 
