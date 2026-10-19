@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js'
 import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
+import { diagnosticoPendente } from './avaliacoes.shared.js'
 import { conflict, forbidden, notFound } from '../errors/app-error.js'
 
 // RF06/RF15 — o progresso de um micromódulo vem das unidades que o participante
@@ -112,6 +113,12 @@ export async function atualizarProgresso(identidadeId: string, micromoduloId: st
   return visao
 }
 
+// Progresso calculado na hora para uma identidade, sem gravar o resumo.
+export async function calcularProgresso(identidadeId: string, micromoduloId: string) {
+  const micromodulo = await carregarMicromodulo(micromoduloId)
+  return calcularVisao(identidadeId, micromodulo)
+}
+
 // RF06 — progresso do participante em um micromódulo (sem nada concluído = 0%).
 export async function obterProgressoMicromodulo(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId)
@@ -121,7 +128,8 @@ export async function obterProgressoMicromodulo(usuarioId: string, micromoduloId
 
 // RF06/RF15 — marca uma unidade como concluída. As unidades são vistas em
 // ordem: só a próxima não concluída pode ser marcada (409 para pular). Concluir
-// de novo uma unidade já concluída não muda nada.
+// de novo uma unidade já concluída não muda nada. RF03: com diagnóstico
+// configurado, o conteúdo só avança depois que ele for realizado.
 export async function concluirUnidade(
   usuarioId: string,
   micromoduloId: string,
@@ -132,6 +140,10 @@ export async function concluirUnidade(
 
   const unidade = micromodulo.unidadesConteudo.find((u) => u.id === unidadeId)
   if (!unidade) throw notFound('Unidade de conteúdo não encontrada neste micromódulo.')
+
+  if (await diagnosticoPendente(identidade.id, micromoduloId)) {
+    throw conflict('Realize o diagnóstico do micromódulo antes de iniciar o conteúdo.')
+  }
 
   const jaConcluida = await prisma.unidadeConcluida.findUnique({
     where: {

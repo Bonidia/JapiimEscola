@@ -1,11 +1,15 @@
 import { prisma } from '../lib/prisma.js'
 import { embaralhar } from '../lib/embaralhar.js'
 import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
-import { badRequest, forbidden, notFound } from '../errors/app-error.js'
+import { badRequest, conflict, forbidden, notFound } from '../errors/app-error.js'
 
 // Lógica comum ao diagnóstico e à avaliação final
 
 type RespostaEnviada = { questaoId: string; alternativaId: string }
+
+function temCodigoPrisma(error: unknown, codigo: string) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === codigo
+}
 
 // Garante que quem acessa é participante (tem identidade longitudinal).
 export async function exigirIdentidade(usuarioId: string, acao: string) {
@@ -95,32 +99,56 @@ export function corrigir(respostas: RespostaEnviada[], gabarito: QuestaoGabarito
   return { acertos, total, nota }
 }
 
-// Persiste uma tentativa concluída com suas respostas.
+// RF03 — o diagnóstico vem antes do conteúdo e da avaliação final. Fica pendente
+// se o micromódulo tem diagnóstico configurado e o participante ainda não o fez.
+export async function diagnosticoPendente(identidadeId: string, micromoduloId: string) {
+  const diagnostico = await prisma.avaliacao.findUnique({
+    where: { micromoduloId_tipo: { micromoduloId, tipo: 'DIAGNOSTICO' } },
+    select: { id: true },
+  })
+  if (!diagnostico) return false
+
+  const concluida = await prisma.tentativa.findFirst({
+    where: { identidadeLongitudinalId: identidadeId, avaliacaoId: diagnostico.id, status: 'CONCLUIDA' },
+    select: { id: true },
+  })
+  return concluida === null
+}
+
+// Persiste uma tentativa concluída com suas respostas. Dois envios simultâneos
+// calculam o mesmo número de tentativa; o segundo viola a restrição única do
+// banco e vira 409 com a mensagem informada.
 export async function registrarTentativa(params: {
   identidadeId: string
   avaliacaoId: string
   numeroTentativa: number
   nota: number
   respostas: RespostaEnviada[]
+  mensagemConflito: string
 }) {
-  await prisma.$transaction(async (tx) => {
-    const tentativa = await tx.tentativa.create({
-      data: {
-        identidadeLongitudinalId: params.identidadeId,
-        avaliacaoId: params.avaliacaoId,
-        numeroTentativa: params.numeroTentativa,
-        status: 'CONCLUIDA',
-        nota: params.nota,
-        dataRealizacao: new Date(),
-      },
-    })
+  try {
+    await prisma.$transaction(async (tx) => {
+      const tentativa = await tx.tentativa.create({
+        data: {
+          identidadeLongitudinalId: params.identidadeId,
+          avaliacaoId: params.avaliacaoId,
+          numeroTentativa: params.numeroTentativa,
+          status: 'CONCLUIDA',
+          nota: params.nota,
+          dataRealizacao: new Date(),
+        },
+      })
 
-    await tx.resposta.createMany({
-      data: params.respostas.map((resposta) => ({
-        tentativaId: tentativa.id,
-        questaoId: resposta.questaoId,
-        alternativaId: resposta.alternativaId,
-      })),
+      await tx.resposta.createMany({
+        data: params.respostas.map((resposta) => ({
+          tentativaId: tentativa.id,
+          questaoId: resposta.questaoId,
+          alternativaId: resposta.alternativaId,
+        })),
+      })
     })
-  })
+  } catch (error) {
+    if (temCodigoPrisma(error, 'P2002')) throw conflict(params.mensagemConflito)
+    throw error
+  }
 }

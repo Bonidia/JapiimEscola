@@ -7,7 +7,9 @@ import {
   carregarGabarito,
   corrigir,
   registrarTentativa,
+  diagnosticoPendente,
 } from './avaliacoes.shared.js'
+import { calcularProgresso } from './progresso.service.js'
 import type { EnviarAvaliacaoFinalInput } from '../schemas/avaliacaoFinal.schemas.js'
 
 const TIPO_AVALIACAO_FINAL = 'AVALIACAO_FINAL'
@@ -35,18 +37,31 @@ async function resumirTentativas(identidadeId: string, avaliacaoId: string) {
   }
 }
 
+// RF03/RF05 — a avaliação final só é liberada depois do diagnóstico e da
+// conclusão do conteúdo do micromódulo (unidades e atividade obrigatória).
+// Assim o participante não chega ao diagnóstico já conhecendo as questões.
+async function verificarRequisitos(identidadeId: string, micromoduloId: string) {
+  const diagnosticoRealizado = !(await diagnosticoPendente(identidadeId, micromoduloId))
+  const { concluido: conteudoConcluido } = await calcularProgresso(identidadeId, micromoduloId)
+  return { diagnosticoRealizado, conteudoConcluido }
+}
+
 // estado da avaliação final e, se ainda houver tentativa disponível, as questões em ordem aleatória (sem gabarito).
 export async function obterAvaliacaoFinal(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam a avaliação final')
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_AVALIACAO_FINAL, SEM_AVALIACAO)
 
   const resumo = await resumirTentativas(identidade.id, avaliacao.id)
+  const requisitos = await verificarRequisitos(identidade.id, micromoduloId)
+  const liberada = requisitos.diagnosticoRealizado && requisitos.conteudoConcluido
 
   return {
     notaMinimaAprovacao: NOTA_MINIMA_APROVACAO,
     maxTentativas: MAX_TENTATIVAS,
     ...resumo,
-    questoes: resumo.podeTentar ? await listarQuestoesEmbaralhadas(micromoduloId) : [],
+    requisitos,
+    liberada,
+    questoes: liberada && resumo.podeTentar ? await listarQuestoesEmbaralhadas(micromoduloId) : [],
   }
 }
 
@@ -58,6 +73,14 @@ export async function enviarAvaliacaoFinal(
 ) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam a avaliação final')
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_AVALIACAO_FINAL, SEM_AVALIACAO)
+
+  const requisitos = await verificarRequisitos(identidade.id, micromoduloId)
+  if (!requisitos.diagnosticoRealizado) {
+    throw conflict('Realize o diagnóstico do micromódulo antes da avaliação final.')
+  }
+  if (!requisitos.conteudoConcluido) {
+    throw conflict('Conclua o conteúdo do micromódulo antes da avaliação final.')
+  }
 
   const antes = await resumirTentativas(identidade.id, avaliacao.id)
   if (!antes.podeTentar) {
@@ -75,6 +98,7 @@ export async function enviarAvaliacaoFinal(
     numeroTentativa,
     nota,
     respostas: input.respostas,
+    mensagemConflito: 'Esta tentativa já foi registrada. Consulte a avaliação final antes de enviar de novo.',
   })
 
   const depois = await resumirTentativas(identidade.id, avaliacao.id)

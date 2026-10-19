@@ -12,6 +12,7 @@ import type { EnviarDiagnosticoInput } from '../schemas/diagnostico.schemas.js'
 
 const TIPO_DIAGNOSTICO = 'DIAGNOSTICO'
 const SEM_AVALIACAO = 'Este micromódulo não possui diagnóstico configurado.'
+const JA_REALIZADO = 'O diagnóstico já foi realizado e não pode ser refeito.'
 
 async function tentativaConcluida(identidadeId: string, avaliacaoId: string) {
   return prisma.tentativa.findFirst({
@@ -42,7 +43,7 @@ export async function enviarDiagnostico(
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_DIAGNOSTICO, SEM_AVALIACAO)
 
   const concluida = await tentativaConcluida(identidade.id, avaliacao.id)
-  if (concluida) throw conflict('O diagnóstico já foi realizado e não pode ser refeito.')
+  if (concluida) throw conflict(JA_REALIZADO)
 
   const gabarito = await carregarGabarito(micromoduloId)
   const { acertos, total, nota } = corrigir(input.respostas, gabarito)
@@ -53,6 +54,7 @@ export async function enviarDiagnostico(
     numeroTentativa: 1,
     nota,
     respostas: input.respostas,
+    mensagemConflito: JA_REALIZADO,
   })
 
   return { nota, acertos, totalQuestoes: total }
