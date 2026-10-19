@@ -70,6 +70,7 @@ model IdentidadeLongitudinal {
   progressos          ProgressoUsuario[]
   respostasAtividades RespostaAtividade[]
   tentativas          Tentativa[]
+  unidadesConcluidas  UnidadeConcluida[]
 
   @@map("identidades_longitudinais")
 }
@@ -130,6 +131,7 @@ model UnidadeConteudo {
 
   micromodulo       Micromodulo        @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
   progressosRetomada ProgressoUsuario[] @relation("UnidadeRetomada")
+  conclusoes         UnidadeConcluida[]
 
   @@unique([micromoduloId, ordem])
   @@map("unidades_conteudo")
@@ -150,6 +152,21 @@ model ProgressoUsuario {
 
   @@unique([identidadeLongitudinalId, micromoduloId])
   @@map("progresso_usuario")
+}
+
+/// Cada unidade de conteúdo que o participante concluiu (RF06/RF15). É a fonte
+/// do progresso: excluir ou reordenar unidades não marca como vistas unidades
+/// que o participante não viu.
+model UnidadeConcluida {
+  identidadeLongitudinalId String   @map("identidade_longitudinal_id") @db.Uuid
+  unidadeConteudoId        String   @map("unidade_conteudo_id") @db.Uuid
+  concluidaEm              DateTime @default(now()) @map("concluida_em") @db.Timestamp(6)
+
+  identidade IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
+  unidade    UnidadeConteudo        @relation(fields: [unidadeConteudoId], references: [id], onDelete: Cascade)
+
+  @@id([identidadeLongitudinalId, unidadeConteudoId])
+  @@map("unidades_concluidas")
 }
 
 /// Atividade de aprendizagem associada ao micromódulo (zero ou uma).

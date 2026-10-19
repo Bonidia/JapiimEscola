@@ -1,10 +1,11 @@
 import { prisma } from '../lib/prisma.js'
 import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
-import { forbidden, notFound } from '../errors/app-error.js'
+import { conflict, forbidden, notFound } from '../errors/app-error.js'
 
-// RF06 — o progresso de um micromódulo é uma fronteira linear: guardamos até
-// qual ordem o participante avançou. A partir disso derivamos o percentual, o
-// ponto de retomada (próxima unidade) e se o micromódulo foi concluído.
+// RF06/RF15 — o progresso de um micromódulo vem das unidades que o participante
+// concluiu (tabela unidades_concluidas), uma a uma e na ordem. A partir delas
+// derivamos o percentual, o ponto de retomada e se o micromódulo foi concluído.
+// A tabela progresso_usuario guarda só um resumo, atualizado a cada conclusão.
 
 // Garante que quem acessa é um participante (tem identidade longitudinal) e
 // devolve essa identidade.
@@ -16,131 +17,144 @@ async function exigirIdentidade(usuarioId: string) {
   return identidade
 }
 
-// Unidades do micromódulo em ordem. Lança 404 se o micromódulo não existir.
-async function carregarUnidades(micromoduloId: string) {
+// Micromódulo com as unidades em ordem e a atividade, se houver. 404 se não existir.
+async function carregarMicromodulo(micromoduloId: string) {
   const micromodulo = await prisma.micromodulo.findUnique({
     where: { id: micromoduloId },
-    select: { id: true, titulo: true },
+    select: {
+      id: true,
+      titulo: true,
+      unidadesConteudo: {
+        orderBy: { ordem: 'asc' },
+        select: { id: true, ordem: true, tipoConteudo: true },
+      },
+      atividade: { select: { id: true, obrigatoria: true } },
+    },
   })
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
-
-  const unidades = await prisma.unidadeConteudo.findMany({
-    where: { micromoduloId },
-    orderBy: { ordem: 'asc' },
-    select: { id: true, ordem: true, tipoConteudo: true },
-  })
-
-  return { micromodulo, unidades }
+  return micromodulo
 }
 
-type UnidadeResumo = { id: string; ordem: number; tipoConteudo: string }
+type Micromodulo = Awaited<ReturnType<typeof carregarMicromodulo>>
 
-// Monta a visão de progresso a partir da "ordem concluída" (a fronteira).
-function montarVisao(
-  micromodulo: { id: string; titulo: string },
-  unidades: UnidadeResumo[],
-  ordemConcluida: number,
-) {
+// Calcula a visão de progresso a partir das unidades concluídas e da resposta
+// à atividade. Só considera as unidades que existem hoje no micromódulo.
+async function calcularVisao(identidadeId: string, micromodulo: Micromodulo) {
+  const unidades = micromodulo.unidadesConteudo
+
+  const conclusoes = await prisma.unidadeConcluida.findMany({
+    where: {
+      identidadeLongitudinalId: identidadeId,
+      unidadeConteudoId: { in: unidades.map((unidade) => unidade.id) },
+    },
+    select: { unidadeConteudoId: true },
+  })
+  const concluidas = new Set(conclusoes.map((c) => c.unidadeConteudoId))
+
+  const atividade = micromodulo.atividade
+  const atividadeRespondida = atividade
+    ? (await prisma.respostaAtividade.findUnique({
+        where: {
+          atividadeId_identidadeLongitudinalId: {
+            atividadeId: atividade.id,
+            identidadeLongitudinalId: identidadeId,
+          },
+        },
+        select: { id: true },
+      })) !== null
+    : false
+
   const total = unidades.length
-  const avancadas = Math.min(ordemConcluida, total)
-  const percentualProgresso = total === 0 ? 0 : Math.round((avancadas / total) * 100)
-  const concluido = total > 0 && avancadas >= total
+  const unidadesConcluidas = unidades.filter((unidade) => concluidas.has(unidade.id)).length
+  const percentualProgresso = total === 0 ? 0 : Math.round((unidadesConcluidas / total) * 100)
 
-  // Ponto de retomada: primeira unidade ainda não concluída.
-  const unidadeRetomada = concluido
-    ? null
-    : (unidades.find((unidade) => unidade.ordem > avancadas) ?? unidades[0] ?? null)
+  // Ponto de retomada: primeira unidade, na ordem, ainda não concluída.
+  const unidadeRetomada = unidades.find((unidade) => !concluidas.has(unidade.id)) ?? null
+
+  // RF15: com atividade obrigatória, ela também precisa ter sido respondida.
+  const atividadePendente = Boolean(atividade?.obrigatoria) && !atividadeRespondida
+  const concluido = total > 0 && unidadesConcluidas === total && !atividadePendente
 
   return {
-    micromodulo,
+    micromodulo: { id: micromodulo.id, titulo: micromodulo.titulo },
     totalUnidades: total,
-    unidadesConcluidas: avancadas,
+    unidadesConcluidas,
     percentualProgresso,
-    concluido,
     unidadeRetomada,
+    atividade: atividade
+      ? { id: atividade.id, obrigatoria: atividade.obrigatoria, respondida: atividadeRespondida }
+      : null,
+    concluido,
   }
 }
 
-// A fronteira atual guardada no banco: para um micromódulo concluído é o total;
-// caso contrário é (ordem da unidade de retomada − 1); sem registro, é 0.
-function ordemConcluidaAtual(
-  progresso: { concluido: boolean; unidadeRetomada: { ordem: number } | null } | null,
-  total: number,
-) {
-  if (!progresso) return 0
-  if (progresso.concluido) return total
-  return progresso.unidadeRetomada ? progresso.unidadeRetomada.ordem - 1 : 0
-}
+// Recalcula o progresso e atualiza o resumo em progresso_usuario. Deve ser
+// chamado sempre que o participante concluir uma unidade ou responder a
+// atividade do micromódulo.
+export async function atualizarProgresso(identidadeId: string, micromoduloId: string) {
+  const micromodulo = await carregarMicromodulo(micromoduloId)
+  const visao = await calcularVisao(identidadeId, micromodulo)
 
-// RF06 — progresso do participante em um micromódulo (sem registro ainda = 0%).
-export async function obterProgressoMicromodulo(usuarioId: string, micromoduloId: string) {
-  const identidade = await exigirIdentidade(usuarioId)
-  const { micromodulo, unidades } = await carregarUnidades(micromoduloId)
+  const resumo = {
+    percentualProgresso: visao.percentualProgresso,
+    concluido: visao.concluido,
+    unidadeRetomadaId: visao.unidadeRetomada?.id ?? null,
+  }
 
-  const progresso = await prisma.progressoUsuario.findUnique({
+  await prisma.progressoUsuario.upsert({
     where: {
-      identidadeLongitudinalId_micromoduloId: {
-        identidadeLongitudinalId: identidade.id,
-        micromoduloId,
-      },
+      identidadeLongitudinalId_micromoduloId: { identidadeLongitudinalId: identidadeId, micromoduloId },
     },
-    select: { concluido: true, unidadeRetomada: { select: { ordem: true } } },
+    create: { identidadeLongitudinalId: identidadeId, micromoduloId, ...resumo },
+    update: resumo,
   })
 
-  const ordemConcluida = ordemConcluidaAtual(progresso, unidades.length)
-  return montarVisao(micromodulo, unidades, ordemConcluida)
+  return visao
 }
 
-// RF06 — marca uma unidade como concluída e avança a fronteira do progresso.
-// O avanço é monotônico: concluir uma unidade anterior não reduz o progresso.
+// RF06 — progresso do participante em um micromódulo (sem nada concluído = 0%).
+export async function obterProgressoMicromodulo(usuarioId: string, micromoduloId: string) {
+  const identidade = await exigirIdentidade(usuarioId)
+  const micromodulo = await carregarMicromodulo(micromoduloId)
+  return calcularVisao(identidade.id, micromodulo)
+}
+
+// RF06/RF15 — marca uma unidade como concluída. As unidades são vistas em
+// ordem: só a próxima não concluída pode ser marcada (409 para pular). Concluir
+// de novo uma unidade já concluída não muda nada.
 export async function concluirUnidade(
   usuarioId: string,
   micromoduloId: string,
   unidadeId: string,
 ) {
   const identidade = await exigirIdentidade(usuarioId)
-  const { micromodulo, unidades } = await carregarUnidades(micromoduloId)
+  const micromodulo = await carregarMicromodulo(micromoduloId)
 
-  const unidade = unidades.find((u) => u.id === unidadeId)
+  const unidade = micromodulo.unidadesConteudo.find((u) => u.id === unidadeId)
   if (!unidade) throw notFound('Unidade de conteúdo não encontrada neste micromódulo.')
 
-  const total = unidades.length
-
-  const progressoAtual = await prisma.progressoUsuario.findUnique({
+  const jaConcluida = await prisma.unidadeConcluida.findUnique({
     where: {
-      identidadeLongitudinalId_micromoduloId: {
+      identidadeLongitudinalId_unidadeConteudoId: {
         identidadeLongitudinalId: identidade.id,
-        micromoduloId,
+        unidadeConteudoId: unidadeId,
       },
     },
-    select: { concluido: true, unidadeRetomada: { select: { ordem: true } } },
+    select: { unidadeConteudoId: true },
   })
 
-  const ordemAnterior = ordemConcluidaAtual(progressoAtual, total)
-  const novaOrdem = Math.max(ordemAnterior, unidade.ordem)
+  if (!jaConcluida) {
+    const atual = await calcularVisao(identidade.id, micromodulo)
+    if (atual.unidadeRetomada?.id !== unidadeId) {
+      throw conflict('Conclua as unidades anteriores antes desta.')
+    }
 
-  const visao = montarVisao(micromodulo, unidades, novaOrdem)
+    // skipDuplicates cobre dois cliques simultâneos na mesma unidade.
+    await prisma.unidadeConcluida.createMany({
+      data: [{ identidadeLongitudinalId: identidade.id, unidadeConteudoId: unidadeId }],
+      skipDuplicates: true,
+    })
+  }
 
-  await prisma.progressoUsuario.upsert({
-    where: {
-      identidadeLongitudinalId_micromoduloId: {
-        identidadeLongitudinalId: identidade.id,
-        micromoduloId,
-      },
-    },
-    create: {
-      identidadeLongitudinalId: identidade.id,
-      micromoduloId,
-      percentualProgresso: visao.percentualProgresso,
-      concluido: visao.concluido,
-      unidadeRetomadaId: visao.unidadeRetomada?.id ?? null,
-    },
-    update: {
-      percentualProgresso: visao.percentualProgresso,
-      concluido: visao.concluido,
-      unidadeRetomadaId: visao.unidadeRetomada?.id ?? null,
-    },
-  })
-
-  return visao
+  return atualizarProgresso(identidade.id, micromoduloId)
 }
