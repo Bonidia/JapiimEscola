@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CategoriaParticipante } from '../constants/categoriaParticipante.js'
+import { CategoriaParticipante, camposFaltantes } from '../constants/categoriaParticipante.js'
 
 // Senha forte: mínimo de 8 caracteres, com ao menos uma letra e um número.
 const senhaSchema = z
@@ -31,29 +31,12 @@ export const registerSchema = z
     contextoLivre: z.string().trim().optional(),
   })
   .superRefine((dados, ctx) => {
-    const exigir = (campo: keyof typeof dados) => {
-      if (!dados[campo]) {
-        ctx.addIssue({
-          code: 'custom',
-          path: [campo],
-          message: `Campo obrigatório para a categoria ${dados.categoria}.`,
-        })
-      }
-    }
-
-    if (dados.categoria === CategoriaParticipante.EDUCADOR) {
-      exigir('instituicao')
-      exigir('redeEnsino')
-      exigir('nivelAtuacao')
-      exigir('tempoExperiencia')
-      exigir('perfilComunidade')
-    } else if (dados.categoria === CategoriaParticipante.ESTUDANTE) {
-      exigir('instituicao')
-      exigir('redeEnsino')
-      exigir('nivelEnsino')
-      exigir('perfilComunidade')
-    } else if (dados.categoria === CategoriaParticipante.OUTRO) {
-      exigir('contextoLivre')
+    for (const campo of camposFaltantes(dados.categoria, dados)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [campo],
+        message: `Campo obrigatório para a categoria ${dados.categoria}.`,
+      })
     }
   })
 

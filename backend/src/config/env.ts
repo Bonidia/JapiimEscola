@@ -45,4 +45,9 @@ export const env = {
     const { host, user, pass, fromEmail } = this.smtp
     return Boolean(host && user && pass && fromEmail)
   },
+
+  // Só é desenvolvimento quando declarado explicitamente (NODE_ENV=development).
+  get ehDesenvolvimento() {
+    return process.env.NODE_ENV === 'development'
+  },
 }

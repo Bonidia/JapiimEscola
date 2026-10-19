@@ -28,7 +28,7 @@ export async function forgotPassword(request: Request, response: Response) {
   const corpo: { mensagem: string; token?: string } = {
     mensagem: 'Se o e-mail estiver cadastrado, enviaremos instruções de recuperação.',
   }
-  // Em produção o token iria por e-mail; aqui é devolvido para viabilizar o fluxo.
+  // Só vem preenchido em desenvolvimento sem SMTP (ver solicitarResetSenha).
   if (token) corpo.token = token
 
   response.status(200).json(corpo)
