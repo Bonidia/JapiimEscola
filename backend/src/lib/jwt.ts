@@ -5,6 +5,7 @@ import { env } from '../config/env.js'
 export interface TokenPayload {
   sub: string 
   perfilAcesso: string // PARTICIPANTE | AUTOR | ADMINISTRADOR
+  ver: number // versão das credenciais (Usuario.versaoToken) na emissão
 }
 
 // Gera um token assinado para o usuário autenticado 

@@ -17,6 +17,14 @@ model Usuario {
   /// PARTICIPANTE, AUTOR ou ADMINISTRADOR.
   perfilAcesso String  @map("perfil_acesso") @db.VarChar(50)
 
+  /// Recuperação de senha: hash do token enviado ao usuário e sua validade.
+  resetTokenHash     String?   @map("reset_token_hash") @db.VarChar(255)
+  resetTokenExpiraEm DateTime? @map("reset_token_expira_em") @db.Timestamp(6)
+
+  /// Versão das credenciais: vai dentro do token de acesso e é incrementada ao
+  /// redefinir a senha, invalidando os tokens emitidos antes.
+  versaoToken Int @default(0) @map("versao_token")
+
   participante Participante?
 
   @@map("usuarios")
