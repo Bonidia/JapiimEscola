@@ -10,6 +10,8 @@ import { meRoutes } from './me.routes.js'
 import { diagnosticoRoutes } from './diagnostico.routes.js'
 import { avaliacaoFinalRoutes } from './avaliacaoFinal.routes.js'
 import { atividadeRoutes } from './atividade.routes.js'
+import { certificadoRoutes } from './certificado.routes.js'
+import { validacaoCertificadoRoutes } from './validacaoCertificado.routes.js'
 
 export const routes = Router()
 
@@ -25,7 +27,10 @@ apiV1.use('/micromodulos/:micromoduloId/unidades', unidadeConteudoRoutes)
 apiV1.use('/micromodulos/:micromoduloId/diagnostico', diagnosticoRoutes)
 apiV1.use('/micromodulos/:micromoduloId/avaliacao', avaliacaoFinalRoutes)
 apiV1.use('/micromodulos/:micromoduloId/atividade', atividadeRoutes)
+apiV1.use('/micromodulos/:micromoduloId/certificado', certificadoRoutes)
 apiV1.use('/micromodulos', micromoduloRoutes)
 apiV1.use('/formacoes', formacaoRoutes)
+apiV1.use('/certificados', validacaoCertificadoRoutes)
 apiV1.use('/auth', authRoutes)
 apiV1.use('/me', meRoutes)
+
