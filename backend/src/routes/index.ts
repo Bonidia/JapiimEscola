@@ -7,6 +7,8 @@ import { micromoduloRoutes } from './micromodulo.routes.js'
 import { formacaoRoutes } from './formacao.routes.js'
 import { authRoutes } from './auth.routes.js'
 import { meRoutes } from './me.routes.js'
+import { diagnosticoRoutes } from './diagnostico.routes.js'
+import { avaliacaoFinalRoutes } from './avaliacaoFinal.routes.js'
 
 export const routes = Router()
 
@@ -19,6 +21,8 @@ routes.use('/api/v1', apiV1)
 apiV1.use('/admin/usuarios', adminUsuarioRoutes)
 apiV1.use('/micromodulos/:micromoduloId/questoes', questaoRoutes)
 apiV1.use('/micromodulos/:micromoduloId/unidades', unidadeConteudoRoutes)
+apiV1.use('/micromodulos/:micromoduloId/diagnostico', diagnosticoRoutes)
+apiV1.use('/micromodulos/:micromoduloId/avaliacao', avaliacaoFinalRoutes)
 apiV1.use('/micromodulos', micromoduloRoutes)
 apiV1.use('/formacoes', formacaoRoutes)
 apiV1.use('/auth', authRoutes)
