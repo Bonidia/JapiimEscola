@@ -10,7 +10,8 @@ export const exportacaoParamSchema = z.object({
 })
 
 // Recorte da exportação (RF11). O período considera a data de realização da
-// tentativa e não se aplica ao conjunto de resultados, que é consolidado.
+// tentativa, em dias do horário de Brasília, e não se aplica ao conjunto de
+// resultados, que é consolidado.
 export const exportacaoQuerySchema = z
   .object({
     formato: z.enum(['csv', 'json']).default('csv'),

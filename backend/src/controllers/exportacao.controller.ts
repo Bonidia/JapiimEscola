@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import { gerarCsv } from '../lib/csv.js'
+import { diaBrasilia } from '../lib/fusoHorario.js'
 import { exportacaoParamSchema, exportacaoQuerySchema } from '../schemas/exportacao.schemas.js'
 import {
   exportarRespostas,
@@ -20,7 +21,7 @@ export async function getExportacao(request: Request, response: Response) {
   const filtros = exportacaoQuerySchema.parse(request.query)
 
   const { colunas, linhas } = await geradores[conjunto](filtros)
-  const nomeArquivo = `japiim-${conjunto}-${new Date().toISOString().slice(0, 10)}`
+  const nomeArquivo = `japiim-${conjunto}-${diaBrasilia(new Date())}`
 
   // Dados de pesquisa não devem ficar guardados em cache de navegador ou proxy.
   response.set('Cache-Control', 'no-store')

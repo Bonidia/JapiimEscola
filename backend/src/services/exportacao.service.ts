@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js'
 import type { Prisma } from '../generated/prisma/client.js'
 import type { ValorCelula } from '../lib/csv.js'
+import { diaSeguinte, inicioDoDiaBrasilia, isoBrasilia } from '../lib/fusoHorario.js'
 import type { ExportacaoQuery } from '../schemas/exportacao.schemas.js'
 
 export interface ConjuntoExportado {
@@ -58,17 +59,14 @@ function perfil({ identificadorPseudonimo, participante }: IdentidadeExportada) 
 }
 
 const numero = (valor: Prisma.Decimal | null) => (valor === null ? null : Number(valor))
-const dataIso = (valor: Date | null) => (valor ? valor.toISOString() : null)
+const dataIso = (valor: Date | null) => (valor ? isoBrasilia(valor) : null)
 
-// As datas do filtro são dias inteiros: 'de' a partir de 00:00 e 'ate' até o fim do dia.
+// As datas do filtro são dias inteiros no horário de Brasília: 'de' a partir de
+// 00:00 e 'ate' até o fim do dia.
 function filtroTentativas({ micromoduloId, de, ate }: ExportacaoQuery): Prisma.TentativaWhereInput {
   const periodo: Prisma.DateTimeNullableFilter = {}
-  if (de) periodo.gte = new Date(`${de}T00:00:00.000Z`)
-  if (ate) {
-    const diaSeguinte = new Date(`${ate}T00:00:00.000Z`)
-    diaSeguinte.setUTCDate(diaSeguinte.getUTCDate() + 1)
-    periodo.lt = diaSeguinte
-  }
+  if (de) periodo.gte = inicioDoDiaBrasilia(de)
+  if (ate) periodo.lt = inicioDoDiaBrasilia(diaSeguinte(ate))
 
   return {
     ...(micromoduloId ? { avaliacao: { micromoduloId } } : {}),
