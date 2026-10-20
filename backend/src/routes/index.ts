@@ -5,6 +5,7 @@ import { questaoRoutes } from './questao.routes.js'
 import { unidadeConteudoRoutes } from './unidadeConteudo.routes.js'
 import { micromoduloRoutes } from './micromodulo.routes.js'
 import { formacaoRoutes } from './formacao.routes.js'
+import { exportacaoRoutes } from './exportacao.routes.js'
 import { authRoutes } from './auth.routes.js'
 import { meRoutes } from './me.routes.js'
 
@@ -21,5 +22,7 @@ apiV1.use('/micromodulos/:micromoduloId/questoes', questaoRoutes)
 apiV1.use('/micromodulos/:micromoduloId/unidades', unidadeConteudoRoutes)
 apiV1.use('/micromodulos', micromoduloRoutes)
 apiV1.use('/formacoes', formacaoRoutes)
+apiV1.use('/admin/exportacoes', exportacaoRoutes)
+
 apiV1.use('/auth', authRoutes)
 apiV1.use('/me', meRoutes)
