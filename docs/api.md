@@ -1,0 +1,294 @@
+# API do backend — catálogo, autoria e administração
+
+Referência das rotas de catálogo (formações, micromódulos, unidades de conteúdo e banco de questões), do fluxo editorial, da administração de contas e da exportação de dados de pesquisa. As rotas da jornada do participante (diagnóstico, avaliação final, atividade, progresso e certificados) não estão descritas aqui.
+
+> As seções marcadas com **(RF22)** e **(RF17)** dependem dos PRs #19, #20 e #21.
+
+## Convenções
+
+- **Base:** `http://localhost:3000/api/v1` (porta definida por `PORT`).
+- **Autenticação:** todas as rotas deste documento exigem o cabeçalho `Authorization: Bearer <token>`. O token vem de `POST /auth/login` ou `POST /auth/register`.
+- **Corpo:** JSON (`Content-Type: application/json`). Os identificadores são UUID.
+- **Perfis:** `PARTICIPANTE`, `AUTOR` e `ADMINISTRADOR`. Cada rota indica quem pode usá-la.
+
+### Erros
+
+Todos os erros têm o mesmo formato:
+
+```json
+{ "message": "Dados inválidos.", "details": [{ "campo": "titulo", "mensagem": "..." }] }
+```
+
+`details` só aparece nos erros de validação.
+
+| Status | Quando |
+|---|---|
+| 400 | Requisição incoerente com o estado atual (ex.: lista de reordenação incompleta, mesmo estado editorial) |
+| 401 | Token ausente, inválido ou expirado (inclusive após troca de senha ou bloqueio da conta) |
+| 403 | Perfil sem permissão, autor que não é autor do micromódulo, ou conta bloqueada |
+| 404 | Recurso inexistente — ou, para o participante, conteúdo não publicado |
+| 409 | Conflito com regras de negócio (posição ocupada, e-mail em uso, item em uso etc.) |
+| 422 | Corpo, parâmetro ou query inválidos |
+
+### Estados editoriais (RF22)
+
+Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICADO`. Itens novos começam como `RASCUNHO`. **O participante só enxerga itens publicados**; para ele, os demais respondem 404. Autores e administradores veem tudo.
+
+---
+
+## Formações
+
+| Método e rota | Perfis | Descrição |
+|---|---|---|
+| `GET /formacoes` | todos | Lista as formações por título, com `totalMicromodulos` |
+| `GET /formacoes/:id` | todos | Formação com os micromódulos na ordem recomendada |
+| `POST /formacoes` | AUTOR, ADMIN | Cria a formação → 201 |
+| `PATCH /formacoes/:id` | AUTOR, ADMIN | Atualiza título e/ou descrição |
+| `DELETE /formacoes/:id` | AUTOR, ADMIN | Exclui a formação → 204. Os micromódulos continuam existindo |
+| `PATCH /formacoes/:id/status` | AUTOR, ADMIN | Muda o estado editorial **(RF22)** |
+| `POST /formacoes/:id/micromodulos` | AUTOR, ADMIN | Associa um micromódulo → 201 |
+| `PUT /formacoes/:id/micromodulos/ordem` | AUTOR, ADMIN | Define a ordem recomendada |
+| `DELETE /formacoes/:id/micromodulos/:micromoduloId` | AUTOR, ADMIN | Desassocia o micromódulo e reorganiza as posições |
+
+**Criar / atualizar**
+
+```json
+{ "titulo": "Introdução à IA para Educadores", "descricao": "Texto opcional" }
+```
+
+`titulo`: 1 a 150 caracteres. No `PATCH`, todos os campos são opcionais, mas é preciso enviar ao menos um.
+
+**Resposta de `GET /formacoes/:id`**
+
+```json
+{
+  "id": "…",
+  "titulo": "Introdução à IA para Educadores",
+  "descricao": "…",
+  "status": "PUBLICADO",
+  "micromodulos": [
+    { "ordem": 1, "id": "…", "titulo": "Primeiros passos com IA generativa", "duracaoEstimadaMinutos": 12, "status": "PUBLICADO" }
+  ]
+}
+```
+
+**Associar micromódulo** — `{ "micromoduloId": "…", "ordem": 2 }`. Sem `ordem`, entra no fim.
+- 404: formação ou micromódulo inexistente.
+- 409: já associado, posição ocupada ou micromódulo não publicado **(RF22)**.
+
+**Reordenar** — `{ "micromoduloIds": ["…", "…"] }`: lista completa dos micromódulos da formação, na nova ordem. 400 se faltar ou sobrar algum.
+
+**Mudar estado (RF22)** — `{ "status": "PUBLICADO" }`.
+- 400: a formação já está nesse estado.
+- 409: publicar sem nenhum micromódulo associado.
+
+---
+
+## Micromódulos
+
+| Método e rota | Perfis | Descrição |
+|---|---|---|
+| `GET /micromodulos` | todos | Lista por título, com `totalUnidades` e `totalFormacoes` |
+| `GET /micromodulos/:id` | todos | Micromódulo com unidades, formações e (para autor/admin) autores |
+| `POST /micromodulos` | AUTOR, ADMIN | Cria o micromódulo → 201. Quem cria vira autor **(RF22)** |
+| `PATCH /micromodulos/:id` | autores do micromódulo, ADMIN | Atualiza título e/ou duração |
+| `DELETE /micromodulos/:id` | autores do micromódulo, ADMIN | Exclui → 204 |
+| `PATCH /micromodulos/:id/status` | autores do micromódulo, ADMIN | Muda o estado editorial **(RF22)** |
+| `GET /micromodulos/:id/historico` | AUTOR, ADMIN | Histórico editorial **(RF22)** |
+| `GET /micromodulos/:id/autores` | AUTOR, ADMIN | Lista os autores **(RF22)** |
+| `POST /micromodulos/:id/autores` | ADMIN | Adiciona um autor → 201 **(RF22)** |
+| `DELETE /micromodulos/:id/autores/:usuarioId` | ADMIN | Remove um autor **(RF22)** |
+
+"Autores do micromódulo": um usuário `AUTOR` só altera os micromódulos dos quais é autor (403 nos demais). O administrador altera qualquer um.
+
+**Criar / atualizar**
+
+```json
+{ "titulo": "Escrevendo bons prompts", "duracaoEstimadaMinutos": 10 }
+```
+
+`titulo`: 1 a 150 caracteres. `duracaoEstimadaMinutos`: inteiro positivo ou `null`.
+
+**Resposta de `GET /micromodulos/:id`**
+
+```json
+{
+  "id": "…",
+  "titulo": "Escrevendo bons prompts",
+  "duracaoEstimadaMinutos": 10,
+  "status": "PUBLICADO",
+  "unidadesConteudo": [
+    { "id": "…", "ordem": 1, "tipoConteudo": "TEXTO", "conteudoTexto": "…", "urlMidia": null }
+  ],
+  "formacoes": [{ "id": "…", "titulo": "…", "status": "PUBLICADO", "ordem": 2 }],
+  "autores": [{ "id": "…", "nomeCompleto": "Maria Souza" }]
+}
+```
+
+`autores` não aparece para o participante, e `formacoes` mostra a ele só as publicadas.
+
+**Excluir** — 409 se o micromódulo estiver associado a alguma formação ou já tiver progresso, tentativas, respostas de atividade ou certificados de participantes.
+
+**Mudar estado (RF22)** — `{ "status": "EM_REVISAO" }`. Qualquer transição entre os três estados é permitida.
+- 400: o micromódulo já está nesse estado.
+- 409: publicar sem nenhuma unidade de conteúdo.
+- 409: tirar de publicação um micromódulo associado a formações.
+
+**Histórico (RF22)** — do mais recente para o mais antigo:
+
+```json
+[
+  {
+    "id": "…",
+    "acao": "MUDANCA_ESTADO",
+    "estadoAnterior": "EM_REVISAO",
+    "estadoNovo": "PUBLICADO",
+    "detalhe": null,
+    "registradoEm": "2026-10-21T23:05:12.000Z",
+    "usuario": { "id": "…", "nomeCompleto": "Maria Souza" }
+  }
+]
+```
+
+`acao`: `CRIACAO`, `EDICAO` (micromódulo, unidades ou questões), `MUDANCA_ESTADO` ou `AUTORIA`. `usuario` é `null` se a conta tiver sido excluída.
+
+**Autores (RF22)**
+- `POST` com `{ "usuarioId": "…" }`. Responde com a lista atualizada de autores.
+- 400: o usuário é participante.
+- 404: usuário inexistente.
+- 409: o usuário já é autor.
+
+---
+
+## Unidades de conteúdo
+
+Rotas em `/micromodulos/:micromoduloId/unidades`.
+
+| Método e rota | Perfis | Descrição |
+|---|---|---|
+| `GET /` | todos | Unidades na ordem de apresentação |
+| `GET /:unidadeId` | todos | Uma unidade |
+| `POST /` | autores do micromódulo, ADMIN | Cria → 201 |
+| `PATCH /:unidadeId` | autores do micromódulo, ADMIN | Atualiza o conteúdo |
+| `PUT /ordem` | autores do micromódulo, ADMIN | Define a sequência |
+| `DELETE /:unidadeId` | autores do micromódulo, ADMIN | Remove → 204 e reorganiza as posições |
+
+Para o participante, as unidades de um micromódulo não publicado respondem 404 **(RF22)**.
+
+**Criar**
+
+```json
+{ "tipoConteudo": "VIDEO", "urlMidia": "https://…", "conteudoTexto": "Legenda opcional", "ordem": 3 }
+```
+
+- `tipoConteudo`: `TEXTO`, `IMAGEM`, `SLIDE` ou `VIDEO`.
+- `TEXTO` exige `conteudoTexto`. Os demais tipos exigem `urlMidia`: http(s), até 255 caracteres. Nesses tipos, o texto é opcional e funciona como legenda.
+- Sem `ordem`, a unidade entra no fim. 409 se a posição estiver ocupada.
+
+**Atualizar** — `tipoConteudo`, `conteudoTexto` e `urlMidia`, todos opcionais. A regra por tipo vale sobre o resultado final (422 se ficar incompleto). A posição só muda por `PUT /ordem`.
+
+**Reordenar** — `{ "unidadeIds": ["…", "…"] }`, com todas as unidades do micromódulo. 400 se faltar ou sobrar alguma.
+
+---
+
+## Banco de questões
+
+Rotas em `/micromodulos/:micromoduloId/questoes`. **Somente AUTOR e ADMIN**, inclusive a consulta, porque a resposta traz o gabarito. As alterações exigem ser autor do micromódulo ou administrador **(RF22)**.
+
+| Método e rota | Descrição |
+|---|---|
+| `GET /` | Lista as questões com alternativas e gabarito |
+| `GET /:questaoId` | Uma questão |
+| `POST /` | Cria → 201 |
+| `PUT /:questaoId` | Substitui enunciado e alternativas |
+| `DELETE /:questaoId` | Exclui → 204 |
+
+**Criar / substituir**
+
+```json
+{
+  "enunciado": "O que é um prompt?",
+  "alternativas": [
+    { "texto": "A instrução dada ao modelo", "isCorreta": true },
+    { "texto": "Um tipo de vírus", "isCorreta": false }
+  ]
+}
+```
+
+- De 2 a 6 alternativas, sem textos repetidos, e **exatamente uma** correta.
+- A resposta inclui `possuiRespostas`. Questões já respondidas por participantes não podem ser alteradas nem excluídas (409), porque as respostas são dados de pesquisa.
+
+---
+
+## Administração de contas
+
+Rotas em `/admin/usuarios`. **Somente ADMIN.**
+
+| Método e rota | Descrição |
+|---|---|
+| `GET /` | Lista paginada de contas |
+| `GET /:id` | Uma conta |
+| `PATCH /:id/perfil` | Altera o perfil de acesso |
+| `PATCH /:id/situacao` | Bloqueia ou desbloqueia a conta **(RF17)** |
+| `POST /convites` | Convida um autor ou administrador → 201 **(RF17)** |
+
+**Listar** — query: `perfil`, `busca` (nome ou e-mail), `ativo=true|false` **(RF17)**, `pagina` (padrão 1) e `porPagina` (1 a 100, padrão 20).
+
+```json
+{
+  "itens": [
+    { "id": "…", "nomeCompleto": "…", "email": "…", "perfilAcesso": "AUTOR", "ativo": true, "categoriaParticipante": null }
+  ],
+  "total": 1,
+  "pagina": 1,
+  "porPagina": 20
+}
+```
+
+Dados sensíveis (hash de senha, CPF, telefone) nunca são devolvidos.
+
+**Alterar perfil** — `{ "perfilAcesso": "AUTOR" }`. 409 nestes casos:
+- o administrador tenta alterar o próprio perfil;
+- a mudança deixaria o sistema sem administrador ativo;
+- o perfil escolhido é `PARTICIPANTE` e a conta não tem dados de participante.
+
+**Bloquear / desbloquear (RF17)** — `{ "ativo": false }` ou `{ "ativo": true }`.
+- O bloqueio encerra as sessões abertas e invalida um link de recuperação de senha pendente.
+- A conta bloqueada recebe 403 no login (com a senha certa) e em qualquer rota autenticada.
+- 409: bloquear a própria conta ou o último administrador ativo.
+
+**Convidar (RF17)**
+
+```json
+{ "nomeCompleto": "Maria Souza", "email": "maria@exemplo.com", "perfilAcesso": "AUTOR" }
+```
+
+- `perfilAcesso`: `AUTOR` ou `ADMINISTRADOR`. Participantes se cadastram sozinhos.
+- A pessoa recebe por e-mail um link para `/redefinir-senha?token=…`, válido por 7 dias e de uso único. Lá, ela cria a senha usando `POST /auth/reset-password`.
+- Resposta: `{ "usuario": { … }, "emailEnviado": true }`. Em desenvolvimento sem SMTP configurado, a resposta também traz o `token`.
+- 409: e-mail já cadastrado.
+
+---
+
+## Exportação de dados de pesquisa
+
+`GET /admin/exportacoes/:conjunto` — **somente ADMIN**. Devolve um arquivo para download.
+
+| `:conjunto` | Uma linha por… |
+|---|---|
+| `respostas` | questão respondida em cada tentativa (acertou ou não) |
+| `tentativas` | tentativa de diagnóstico ou avaliação final (nota, acertos) |
+| `resultados` | participante e micromódulo (progresso, notas do diagnóstico e da avaliação final, certificado) |
+
+Query:
+
+| Parâmetro | Descrição |
+|---|---|
+| `formato` | `csv` (padrão) ou `json` |
+| `micromoduloId` | Restringe a um micromódulo |
+| `de`, `ate` | Período `AAAA-MM-DD`, em dias do horário de Brasília, pela data da tentativa. Não se aplica a `resultados` |
+
+- O participante aparece só pelo **pseudônimo**, junto com dados de perfil não identificáveis (categoria, estado, município, rede, nível e tempo de experiência, perfil da comunidade). Nome, e-mail, CPF, telefone, instituição e textos livres nunca são exportados.
+- As datas saem em ISO 8601 no fuso de Brasília (`-03:00`).
+- O CSV usa UTF-8 com BOM, para abrir corretamente no Excel.
+- A resposta usa `Cache-Control: no-store`.
