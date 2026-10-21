@@ -3,6 +3,7 @@ import { prisma } from '../src/lib/prisma.js'
 // Seed demonstrativo 
 
 // Cria uma formação com micromódulos reutilizáveis, cada um com unidades de conteúdo, diagnóstico, avaliação final, questões/alternativas e atividade.
+// O catálogo demonstrativo já nasce publicado (RF22) para aparecer aos participantes.
 
 async function limparCatalogo() {
   // Ordem filho -> pai (apesar do cascade, explícito evita surpresas).
@@ -23,6 +24,7 @@ async function main() {
   const micro1 = await prisma.micromodulo.create({
     data: {
       titulo: 'Primeiros passos com IA generativa',
+      status: 'PUBLICADO',
       duracaoEstimadaMinutos: 12,
       unidadesConteudo: {
         create: [
@@ -83,6 +85,7 @@ async function main() {
   const micro2 = await prisma.micromodulo.create({
     data: {
       titulo: 'Escrevendo bons prompts',
+      status: 'PUBLICADO',
       duracaoEstimadaMinutos: 10,
       unidadesConteudo: {
         create: [
@@ -122,6 +125,7 @@ async function main() {
   const formacao = await prisma.formacao.create({
     data: {
       titulo: 'Introdução à IA para Educadores',
+      status: 'PUBLICADO',
       descricao:
         'Formação demonstrativa com micromódulos curtos sobre uso crítico e prático de IA na educação.',
     },
