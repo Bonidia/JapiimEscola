@@ -1,0 +1,129 @@
+// Tipos das respostas do back (só o que o front usa).
+
+export type Perfil = 'PARTICIPANTE' | 'AUTOR' | 'ADMINISTRADOR'
+
+export interface Usuario {
+  id: string
+  nomeCompleto: string
+  email: string
+  perfilAcesso: Perfil
+}
+
+export interface Alternativa {
+  id: string
+  texto: string
+}
+
+export interface Questao {
+  id: string
+  enunciado: string
+  alternativas: Alternativa[]
+}
+
+export interface Resposta {
+  questaoId: string
+  alternativaId: string
+}
+
+export interface Unidade {
+  id: string
+  ordem: number
+  tipoConteudo: 'TEXTO' | 'IMAGEM' | 'SLIDE' | 'VIDEO'
+  conteudoTexto: string | null
+  urlMidia: string | null
+}
+
+export interface MicromoduloResumo {
+  id: string
+  titulo: string
+  duracaoEstimadaMinutos: number | null
+}
+
+export interface Micromodulo extends MicromoduloResumo {
+  unidadesConteudo: Unidade[]
+}
+
+export interface MicromoduloLista extends MicromoduloResumo {
+  totalUnidades: number
+  totalFormacoes: number
+}
+
+export interface Formacao {
+  id: string
+  titulo: string
+  descricao: string | null
+  totalMicromodulos?: number
+  micromodulos?: (MicromoduloResumo & { ordem: number })[]
+}
+
+export interface ProgressoResumo {
+  micromodulo: { id: string; titulo: string }
+  percentualProgresso: number
+  concluido: boolean
+}
+
+export interface ProgressoDetalhe {
+  totalUnidades: number
+  unidadesConcluidas: number
+  percentualProgresso: number
+  unidadeRetomada: { id: string; ordem: number } | null
+  atividade: { id: string; obrigatoria: boolean; respondida: boolean } | null
+  concluido: boolean
+}
+
+export interface DiagnosticoEstado {
+  jaRealizado: boolean
+  nota?: number
+  questoes?: Questao[]
+}
+
+export interface AtividadeEstado {
+  atividade: { enunciado: string; obrigatoria: boolean }
+  liberada: boolean
+  resposta: { respostaTexto: string; feedbackGerado: string } | null
+}
+
+export interface AvaliacaoEstado {
+  notaMinimaAprovacao: number
+  maxTentativas: number
+  tentativasRealizadas: number
+  tentativasRestantes: number
+  melhorNota: number | null
+  aprovado: boolean
+  podeTentar: boolean
+  requisitos: { diagnosticoRealizado: boolean; conteudoConcluido: boolean }
+  liberada: boolean
+  questoes: Questao[]
+}
+
+export interface ResultadoAvaliacao {
+  numeroTentativa: number
+  nota: number
+  acertos: number
+  totalQuestoes: number
+  aprovadoNestaTentativa: boolean
+  melhorNota: number | null
+  aprovadoNoModulo: boolean
+  tentativasRestantes: number
+}
+
+export interface CertificadoLinha {
+  codigoValidacao: string
+  tipo: 'APROVACAO' | 'PARTICIPACAO'
+  dataEmissao: string
+  micromodulo: { id: string; titulo: string }
+}
+
+export interface CertificadoDetalhe extends CertificadoLinha {
+  urlValidacao: string
+  qrCode: string
+}
+
+export interface ValidacaoCertificado {
+  valido: boolean
+  nomeParticipante: string
+  micromodulo: string
+  tipo: 'APROVACAO' | 'PARTICIPACAO'
+  dataEmissao: string
+  codigoValidacao: string
+}
