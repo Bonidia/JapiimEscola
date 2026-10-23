@@ -1,0 +1,22 @@
+/* Só o que o protótipo não tinha: mensagens de erro, carregando e impressão. */
+.alert {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background: #fdecee;
+  color: var(--danger);
+  font-weight: 600;
+  margin: 1rem 0;
+}
+.alert ul { margin: 0.4rem 0 0; padding-left: 1.2rem; font-weight: 500; }
+.alert.info { background: #e6f7f9; color: var(--primary-dark); }
+.loading { padding: 4rem 1rem; text-align: center; color: var(--text); }
+.btn-danger { background: var(--danger); color: #fff; border: 0; }
+.qr-image { width: 120px; height: 120px; margin: 1rem auto 0; }
+textarea { width: 100%; min-height: 8rem; }
+
+/* "Baixar certificado" = imprimir / salvar em PDF só o certificado */
+@media print {
+  body * { visibility: hidden; }
+  .certificate-preview, .certificate-preview * { visibility: visible; }
+  .certificate-preview { position: absolute; left: 0; top: 0; width: 100%; }
+}
