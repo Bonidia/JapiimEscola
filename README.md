@@ -428,6 +428,19 @@ O endpoint de verificação da API é:
 http://localhost:3000/health
 ```
 
+#### Testes do backend
+
+Com o container do banco em execução:
+
+```powershell
+cd backend
+npm test
+```
+
+Os testes de integração chamam a API de verdade, mas usam um banco separado: o mesmo servidor do `DATABASE_URL`, com o sufixo `_test` no nome do banco (por exemplo, `japiim_test`). Esse banco é criado e migrado automaticamente na primeira execução e **é apagado a cada teste**, então os dados de desenvolvimento não são afetados. Para usar outro banco, defina `TEST_DATABASE_URL` no `.env`; o nome dele também precisa terminar em `_test`.
+
+Durante o desenvolvimento, `npm run test:watch` roda os testes novamente a cada alteração.
+
 ### Banco de dados
 
 O PostgreSQL do Japiim é executado em um container Docker.
