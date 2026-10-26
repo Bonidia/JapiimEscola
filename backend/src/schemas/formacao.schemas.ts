@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { EstadoEditorial } from '../constants/estadoEditorial.js'
 
 // Parâmetros de rota. Validar o formato evita que um id malformado chegue ao
 // banco e vire erro 500.
@@ -38,6 +39,11 @@ export const reordenarMicromodulosSchema = z.object({
     .refine((ids) => new Set(ids).size === ids.length, {
       message: 'A lista contém micromódulos repetidos.',
     }),
+})
+
+// RF22 — mudança de estado editorial da formação.
+export const alterarEstadoFormacaoSchema = z.object({
+  status: z.enum(EstadoEditorial),
 })
 
 export type CriarFormacaoInput = z.infer<typeof criarFormacaoSchema>

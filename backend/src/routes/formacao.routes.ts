@@ -8,6 +8,7 @@ import {
   atualizarFormacaoSchema,
   associarMicromoduloSchema,
   reordenarMicromodulosSchema,
+  alterarEstadoFormacaoSchema,
 } from '../schemas/formacao.schemas.js'
 import {
   getFormacoes,
@@ -18,11 +19,12 @@ import {
   postMicromoduloFormacao,
   putOrdemMicromodulos,
   deleteMicromoduloFormacao,
+  patchEstadoFormacao,
 } from '../controllers/formacao.controller.js'
 
 export const formacaoRoutes = Router()
 
-// Consulta do catálogo: qualquer usuário autenticado.
+// Consulta do catálogo: qualquer usuário autenticado (o participante vê só as publicadas).
 formacaoRoutes.use(authenticate)
 
 // RF10 — criação e manutenção: autores e administradores.
@@ -33,6 +35,14 @@ formacaoRoutes.get('/:id', getFormacao)
 formacaoRoutes.post('/', podeEditar, validate(criarFormacaoSchema), postFormacao)
 formacaoRoutes.patch('/:id', podeEditar, validate(atualizarFormacaoSchema), patchFormacao)
 formacaoRoutes.delete('/:id', podeEditar, deleteFormacao)
+
+// RF22 — estado editorial.
+formacaoRoutes.patch(
+  '/:id/status',
+  podeEditar,
+  validate(alterarEstadoFormacaoSchema),
+  patchEstadoFormacao,
+)
 
 // RF20/RF21 — micromódulos da formação e sua ordem recomendada.
 formacaoRoutes.post(

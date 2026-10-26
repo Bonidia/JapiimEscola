@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { authenticate } from '../middlewares/authenticate.js'
 import { authorize } from '../middlewares/authorize.js'
+import { exigirAutoria } from '../middlewares/exigirAutoria.js'
 import { validate } from '../middlewares/validate.js'
 import { PerfilAcesso } from '../constants/perfilAcesso.js'
 import { questaoSchema } from '../schemas/questao.schemas.js'
@@ -20,8 +21,11 @@ export const questaoRoutes = Router({ mergeParams: true })
 // diagnóstico e da avaliação final, sem a indicação da alternativa correta.
 questaoRoutes.use(authenticate, authorize(PerfilAcesso.AUTOR, PerfilAcesso.ADMINISTRADOR))
 
+// RF22 — alterações: apenas os autores do micromódulo ou um administrador.
+const podeEditar = exigirAutoria('micromoduloId')
+
 questaoRoutes.get('/', getQuestoes)
-questaoRoutes.post('/', validate(questaoSchema), postQuestao)
+questaoRoutes.post('/', podeEditar, validate(questaoSchema), postQuestao)
 questaoRoutes.get('/:questaoId', getQuestao)
-questaoRoutes.put('/:questaoId', validate(questaoSchema), putQuestao)
-questaoRoutes.delete('/:questaoId', deleteQuestao)
+questaoRoutes.put('/:questaoId', podeEditar, validate(questaoSchema), putQuestao)
+questaoRoutes.delete('/:questaoId', podeEditar, deleteQuestao)
