@@ -1,5 +1,12 @@
 import { prisma } from '../lib/prisma.js'
 import { conflict, notFound } from '../errors/app-error.js'
+import { AcaoEditorial, EstadoEditorial } from '../constants/estadoEditorial.js'
+import {
+  filtroVisibilidade,
+  podeVerNaoPublicados,
+  registrarHistorico,
+  type UsuarioAutenticado,
+} from './editorial.service.js'
 import type {
   AtualizarMicromoduloInput,
   CriarMicromoduloInput,
@@ -10,9 +17,10 @@ function temCodigoPrisma(error: unknown, codigo: string) {
 }
 
 // RF04/RF10 — catálogo de micromódulos, com o total de unidades de conteúdo e de
-// formações em que cada um é usado.
-export async function listarMicromodulos() {
+// formações em que cada um é usado. RF22 — participantes veem só os publicados.
+export async function listarMicromodulos(perfilAcesso: string) {
   const micromodulos = await prisma.micromodulo.findMany({
+    where: filtroVisibilidade(perfilAcesso),
     orderBy: { titulo: 'asc' },
     include: { _count: { select: { unidadesConteudo: true, formacoes: true } } },
   })
@@ -24,47 +32,82 @@ export async function listarMicromodulos() {
   }))
 }
 
-// Micromódulo com suas unidades de conteúdo em ordem e as formações que o utilizam.
-export async function buscarMicromodulo(id: string) {
+// Micromódulo com suas unidades de conteúdo em ordem, as formações que o utilizam
+// e, para autores e administradores, seus autores. Para o participante, um
+// micromódulo não publicado é tratado como inexistente.
+export async function buscarMicromodulo(id: string, perfilAcesso: string) {
+  const comAutores = podeVerNaoPublicados(perfilAcesso)
+
   const micromodulo = await prisma.micromodulo.findUnique({
-    where: { id },
+    where: { id, ...filtroVisibilidade(perfilAcesso) },
     include: {
       unidadesConteudo: {
         orderBy: { ordem: 'asc' },
         select: { id: true, ordem: true, tipoConteudo: true, conteudoTexto: true, urlMidia: true },
       },
       formacoes: {
+        where: { formacao: filtroVisibilidade(perfilAcesso) },
         orderBy: { formacao: { titulo: 'asc' } },
-        include: { formacao: { select: { id: true, titulo: true } } },
+        include: { formacao: { select: { id: true, titulo: true, status: true } } },
+      },
+      autores: {
+        orderBy: { usuario: { nomeCompleto: 'asc' } },
+        select: { usuario: { select: { id: true, nomeCompleto: true } } },
       },
     },
   })
 
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
 
-  const { unidadesConteudo, formacoes, ...dadosMicromodulo } = micromodulo
+  const { unidadesConteudo, formacoes, autores, ...dadosMicromodulo } = micromodulo
 
   return {
     ...dadosMicromodulo,
     unidadesConteudo,
     formacoes: formacoes.map((vinculo) => ({ ...vinculo.formacao, ordem: vinculo.ordem })),
+    ...(comAutores ? { autores: autores.map((autoria) => autoria.usuario) } : {}),
   }
 }
 
-export async function criarMicromodulo(input: CriarMicromoduloInput) {
-  const micromodulo = await prisma.micromodulo.create({ data: input })
-  return buscarMicromodulo(micromodulo.id)
+// RF22 — o micromódulo nasce como rascunho e quem o cria passa a ser seu autor.
+export async function criarMicromodulo(input: CriarMicromoduloInput, usuario: UsuarioAutenticado) {
+  const micromodulo = await prisma.$transaction(async (tx) => {
+    const criado = await tx.micromodulo.create({
+      data: { ...input, autores: { create: { usuarioId: usuario.id } } },
+    })
+    await registrarHistorico(tx, {
+      micromoduloId: criado.id,
+      usuarioId: usuario.id,
+      acao: AcaoEditorial.CRIACAO,
+      estadoNovo: EstadoEditorial.RASCUNHO,
+    })
+    return criado
+  })
+
+  return buscarMicromodulo(micromodulo.id, usuario.perfilAcesso)
 }
 
-export async function atualizarMicromodulo(id: string, input: AtualizarMicromoduloInput) {
+export async function atualizarMicromodulo(
+  id: string,
+  input: AtualizarMicromoduloInput,
+  usuario: UsuarioAutenticado,
+) {
   try {
-    await prisma.micromodulo.update({ where: { id }, data: input })
+    await prisma.$transaction(async (tx) => {
+      await tx.micromodulo.update({ where: { id }, data: input })
+      await registrarHistorico(tx, {
+        micromoduloId: id,
+        usuarioId: usuario.id,
+        acao: AcaoEditorial.EDICAO,
+        detalhe: `Campos alterados: ${Object.keys(input).join(', ')}.`,
+      })
+    })
   } catch (error) {
     if (temCodigoPrisma(error, 'P2025')) throw notFound('Micromódulo não encontrado.')
     throw error
   }
 
-  return buscarMicromodulo(id)
+  return buscarMicromodulo(id, usuario.perfilAcesso)
 }
 
 // Remove o micromódulo com sua estrutura (unidades, atividade, avaliações e questões).
