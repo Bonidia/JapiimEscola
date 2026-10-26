@@ -10,7 +10,7 @@ import { criarIdentidadeLongitudinal } from './identidadeLongitudinal.service.js
 import { enviarEmailRecuperacaoSenha } from './email.service.js'
 import { env } from '../config/env.js'
 import { PerfilAcesso } from '../constants/perfilAcesso.js'
-import { conflict, unauthorized } from '../errors/app-error.js'
+import { conflict, forbidden, unauthorized } from '../errors/app-error.js'
 import type { Usuario } from '../generated/prisma/client.js'
 import type {
   RegisterInput,
@@ -117,6 +117,12 @@ export async function autenticar(input: LoginInput) {
   const senhaConfere = await conferirSenha(input.senha, usuario.senhaHash)
   if (!senhaConfere) throw credenciaisInvalidas
 
+  // RF17 — verificado só depois da senha, para não revelar a quem não tem a
+  // senha que a conta existe e está bloqueada.
+  if (!usuario.ativo) {
+    throw forbidden('Conta bloqueada. Procure a administração da plataforma.')
+  }
+
   return { usuario: paraPublico(usuario), token: emitirToken(usuario) }
 }
 
@@ -125,7 +131,8 @@ export async function autenticar(input: LoginInput) {
 // o token só é retornado quando o e-mail existe (em produção seria enviado por e-mail).
 export async function solicitarResetSenha(input: ForgotPasswordInput) {
   const usuario = await prisma.usuario.findUnique({ where: { email: input.email } })
-  if (!usuario) return { token: null }
+  // Conta bloqueada recebe a mesma resposta neutra de um e-mail inexistente.
+  if (!usuario || !usuario.ativo) return { token: null }
 
   const { token, tokenHash } = gerarResetToken()
   await prisma.usuario.update({
@@ -152,6 +159,7 @@ export async function redefinirSenha(input: ResetPasswordInput) {
     where: {
       resetTokenHash: tokenHash,
       resetTokenExpiraEm: { gt: new Date() },
+      ativo: true,
     },
   })
 
