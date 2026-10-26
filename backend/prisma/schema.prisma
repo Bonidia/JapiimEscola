@@ -25,7 +25,12 @@ model Usuario {
   /// redefinir a senha, invalidando os tokens emitidos antes.
   versaoToken Int @default(0) @map("versao_token")
 
-  participante Participante?
+  /// RF17 — conta bloqueada pelo administrador (revogação) não consegue entrar.
+  ativo Boolean @default(true)
+
+  participante       Participante?
+  autorias           AutorMicromodulo[]
+  historicoEditorial HistoricoEditorial[]
 
   @@map("usuarios")
 }
@@ -80,6 +85,8 @@ model Formacao {
   id        String  @id @default(uuid()) @db.Uuid
   titulo    String  @db.VarChar(150)
   descricao String? @db.Text
+  /// Estado editorial (RF10): RASCUNHO, EM_REVISAO ou PUBLICADO.
+  status    String  @default("RASCUNHO") @db.VarChar(50)
 
   micromodulos FormacaoMicromodulo[]
 
@@ -107,6 +114,8 @@ model Micromodulo {
   id                     String @id @default(uuid()) @db.Uuid
   titulo                 String @db.VarChar(150)
   duracaoEstimadaMinutos Int?   @map("duracao_estimada_minutos")
+  /// Estado editorial (RF10/RF22): RASCUNHO, EM_REVISAO ou PUBLICADO.
+  status                 String @default("RASCUNHO") @db.VarChar(50)
 
   formacoes        FormacaoMicromodulo[]
   unidadesConteudo UnidadeConteudo[]
@@ -115,8 +124,44 @@ model Micromodulo {
   questoes         Questao[]
   progressos       ProgressoUsuario[]
   certificados     Certificado[]
+  autores          AutorMicromodulo[]
+  historico        HistoricoEditorial[]
 
   @@map("micromodulos")
+}
+
+/// RF22 — autores responsáveis por cada micromódulo (um micromódulo pode ter vários).
+model AutorMicromodulo {
+  usuarioId     String   @map("usuario_id") @db.Uuid
+  micromoduloId String   @map("micromodulo_id") @db.Uuid
+  atribuidoEm   DateTime @default(now()) @map("atribuido_em") @db.Timestamp(6)
+
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  micromodulo Micromodulo @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, micromoduloId])
+  @@index([micromoduloId])
+  @@map("autores_micromodulo")
+}
+
+/// RF22 — histórico editorial dos micromódulos: quem fez o quê e quando.
+/// O registro permanece mesmo se a conta de quem alterou for excluída.
+model HistoricoEditorial {
+  id             String   @id @default(uuid()) @db.Uuid
+  micromoduloId  String   @map("micromodulo_id") @db.Uuid
+  usuarioId      String?  @map("usuario_id") @db.Uuid
+  /// CRIACAO, EDICAO, MUDANCA_ESTADO ou AUTORIA.
+  acao           String   @db.VarChar(50)
+  estadoAnterior String?  @map("estado_anterior") @db.VarChar(50)
+  estadoNovo     String?  @map("estado_novo") @db.VarChar(50)
+  detalhe        String?  @db.Text
+  registradoEm   DateTime @default(now()) @map("registrado_em") @db.Timestamp(6)
+
+  micromodulo Micromodulo @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  usuario     Usuario?    @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([micromoduloId, registradoEm])
+  @@map("historico_editorial")
 }
 
 /// Unidades de conteúdo de um micromódulo.
