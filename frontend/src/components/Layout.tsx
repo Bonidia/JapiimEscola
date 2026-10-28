@@ -19,7 +19,7 @@ export default function Layout() {
         ['/admin', 'Visão geral'],
         ['/admin/modulo', 'Conteúdos'],
         ...(usuario?.perfilAcesso === 'ADMINISTRADOR'
-          ? [['/admin/dados', 'Dados']]
+          ? [['/admin/usuarios', 'Usuários'], ['/admin/dados', 'Dados']]
           : []),
       ]
     : usuario
