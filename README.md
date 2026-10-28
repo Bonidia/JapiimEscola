@@ -1,6 +1,6 @@
 # Japiim Educadores
 
-Plataforma web educacional desenvolvida no contexto da disciplina de **Oficina de Integração**, da Universidade Tecnológica Federal do Paraná (UTFPR) — Campus Cornélio Procópio.
+Plataforma web educacional desenvolvida no contexto da disciplina de **Oficina de Integração**, da Universidade Tecnológica Federal do Paraná (UTFPR) - Campus Cornélio Procópio.
 
 O projeto tem como objetivo apoiar a formação de educadores em temas relacionados à Inteligência Artificial, por meio de formações organizadas em micromódulos, conteúdos progressivos, atividades, avaliações e acompanhamento de progresso.
 
