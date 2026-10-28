@@ -16,6 +16,7 @@ import ValidatePage from './pages/ValidatePage'
 import AdminDashboardPage from './pages/admin/AdminDashboardPage'
 import AdminModulePage from './pages/admin/AdminModulePage'
 import AdminDataPage from './pages/admin/AdminDataPage'
+import AdminUsersPage from './pages/admin/AdminUsersPage'
 
 function App() {
   return (
@@ -51,6 +52,7 @@ function App() {
         {/* Exportação: só administrador (regra do back) */}
         <Route element={<RequireAuth perfis={['ADMINISTRADOR']} />}>
           <Route path="/admin/dados" element={<AdminDataPage />} />
+          <Route path="/admin/usuarios" element={<AdminUsersPage />} />
         </Route>
       </Route>
     </Routes>

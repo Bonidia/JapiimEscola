@@ -13,6 +13,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         <nav className="admin-nav" aria-label="Navegação administrativa">
           <NavLink to="/admin" end>Visão geral</NavLink>
           <NavLink to="/admin/modulo">Micromódulos</NavLink>
+          {usuario?.perfilAcesso === 'ADMINISTRADOR' && <NavLink to="/admin/usuarios">Usuários</NavLink>}
           {/* Exportação é só do administrador no back */}
           {usuario?.perfilAcesso === 'ADMINISTRADOR' && <NavLink to="/admin/dados">Dados da pesquisa</NavLink>}
         </nav>

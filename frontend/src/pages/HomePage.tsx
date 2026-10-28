@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import logo from '../assets/logo-page-1.png'
+import logo from '../assets/logo-home-transparente.png'
 
 // Início público (TL01). Só texto fixo, sem chamadas ao back.
 function HomePage() {
@@ -34,10 +34,6 @@ function HomePage() {
                 src={logo}
                 alt="Logo oficial Japiim Educadores, com professora, lousa e pássaro japiim"
               />
-            </div>
-            <div className="hero-card-meta">
-              <span>Formação no seu ritmo</span>
-              <small>10–15 min por módulo</small>
             </div>
           </div>
         </div>

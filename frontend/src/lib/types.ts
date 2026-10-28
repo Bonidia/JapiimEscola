@@ -9,6 +9,29 @@ export interface Usuario {
   perfilAcesso: Perfil
 }
 
+// Resposta administrativa independente dos dados de autenticação.
+export interface UsuarioAdministrativo {
+  id: string
+  nomeCompleto: string
+  email: string
+  perfilAcesso: Perfil
+  ativo: boolean
+  categoriaParticipante: string | null
+}
+
+export interface UsuariosAdministrativosResposta {
+  itens: UsuarioAdministrativo[]
+  total: number
+  pagina: number
+  porPagina: number
+}
+
+export interface ConviteUsuarioResposta {
+  usuario: UsuarioAdministrativo
+  emailEnviado: boolean
+  token?: string
+}
+
 export interface Alternativa {
   id: string
   texto: string
