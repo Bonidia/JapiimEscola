@@ -28,7 +28,7 @@ export async function getMicromodulos(request: Request, response: Response) {
 
 export async function getMicromodulo(request: Request, response: Response) {
   const { id } = micromoduloIdParamSchema.parse(request.params)
-  const micromodulo = await buscarMicromodulo(id, request.user!.perfilAcesso)
+  const micromodulo = await buscarMicromodulo(id, request.user!.perfilAcesso, request.user!.id)
   response.status(200).json(micromodulo)
 }
 
