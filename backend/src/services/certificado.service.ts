@@ -28,7 +28,7 @@ async function resumirAvaliacaoFinal(identidadeId: string, micromoduloId: string
     where: { micromoduloId_tipo: { micromoduloId, tipo: 'AVALIACAO_FINAL' } },
     select: { id: true },
   })
-  if (!avaliacao) return { tentativas: 0, melhorNota: null }
+  if (!avaliacao) return { tentativas: 0, melhorNota: null, emAndamento: 0 }
 
   const { _count, _max } = await prisma.tentativa.aggregate({
     where: {
@@ -40,7 +40,16 @@ async function resumirAvaliacaoFinal(identidadeId: string, micromoduloId: string
     _max: { nota: true },
   })
 
+  const emAndamento = await prisma.tentativa.count({
+    where: {
+      identidadeLongitudinalId: identidadeId,
+      avaliacaoId: avaliacao.id,
+      status: 'EM_ANDAMENTO',
+    },
+  })
+
   return {
+    emAndamento,
     tentativas: _count._all,
     melhorNota: _max.nota === null || _max.nota === undefined ? null : Number(_max.nota),
   }
@@ -56,7 +65,13 @@ async function avaliarElegibilidade(identidadeId: string, micromoduloId: string)
     throw conflict('Conclua o conteúdo do micromódulo antes de emitir o certificado.')
   }
 
-  const { tentativas, melhorNota } = await resumirAvaliacaoFinal(identidadeId, micromoduloId)
+  const { tentativas, melhorNota, emAndamento } = await resumirAvaliacaoFinal(
+    identidadeId,
+    micromoduloId,
+  )
+  if (emAndamento > 0) {
+    throw conflict('Conclua a tentativa em andamento antes de encerrar a avaliação final.')
+  }
   if (melhorNota !== null && melhorNota >= NOTA_MINIMA_APROVACAO) return TIPO_APROVACAO
   if (tentativas > 0) return TIPO_PARTICIPACAO
 

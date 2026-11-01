@@ -123,7 +123,26 @@ export async function exportarRespostas(filtros: ExportacaoQuery): Promise<Conju
   }
 }
 
-// RF18 — desempenho de cada tentativa do diagnóstico e da avaliação final.
+// RF18 — tempo de realização, sem contar as pausas. Sem início ou conclusão
+// registrados, o tempo é desconhecido.
+function tempoEmSegundos(eventos: { tipo: string; dataHora: Date }[]) {
+  const registrou = (tipo: string) => eventos.some((evento) => evento.tipo === tipo)
+  if (!registrou('INICIO') || !registrou('CONCLUSAO')) return null
+
+  let total = 0
+  let desde: Date | null = null
+  for (const { tipo, dataHora } of eventos) {
+    if (tipo === 'INICIO' || tipo === 'RETOMADA') {
+      desde = dataHora
+    } else if (desde) {
+      total += dataHora.getTime() - desde.getTime()
+      desde = null
+    }
+  }
+  return Math.round(total / 1000)
+}
+
+// RF18 — desempenho e tempos de cada tentativa do diagnóstico e da avaliação final.
 export async function exportarTentativas(filtros: ExportacaoQuery): Promise<ConjuntoExportado> {
   const tentativas = await prisma.tentativa.findMany({
     where: filtroTentativas(filtros),
@@ -136,6 +155,7 @@ export async function exportarTentativas(filtros: ExportacaoQuery): Promise<Conj
       identidade: identidadeExportada,
       avaliacao: { select: { tipo: true, micromodulo: { select: { id: true, titulo: true } } } },
       respostas: { select: { alternativa: { select: { isCorreta: true } } } },
+      eventos: { orderBy: { dataHora: 'asc' }, select: { tipo: true, dataHora: true } },
     },
   })
 
@@ -149,6 +169,10 @@ export async function exportarTentativas(filtros: ExportacaoQuery): Promise<Conj
       'status_tentativa',
       'nota',
       'data_realizacao',
+      'data_inicio',
+      'data_conclusao',
+      'quantidade_pausas',
+      'tempo_segundos',
       'questoes_respondidas',
       'acertos',
     ],
@@ -161,6 +185,14 @@ export async function exportarTentativas(filtros: ExportacaoQuery): Promise<Conj
       status_tentativa: tentativa.status,
       nota: numero(tentativa.nota),
       data_realizacao: dataIso(tentativa.dataRealizacao),
+      data_inicio: dataIso(
+        tentativa.eventos.find((evento) => evento.tipo === 'INICIO')?.dataHora ?? null,
+      ),
+      data_conclusao: dataIso(
+        tentativa.eventos.find((evento) => evento.tipo === 'CONCLUSAO')?.dataHora ?? null,
+      ),
+      quantidade_pausas: tentativa.eventos.filter((evento) => evento.tipo === 'PAUSA').length,
+      tempo_segundos: tempoEmSegundos(tentativa.eventos),
       questoes_respondidas: tentativa.respostas.length,
       acertos: tentativa.respostas.filter((resposta) => resposta.alternativa.isCorreta).length,
     })),

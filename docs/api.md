@@ -277,7 +277,7 @@ Dados sensíveis (hash de senha, CPF, telefone) nunca são devolvidos.
 | `:conjunto` | Uma linha por… |
 |---|---|
 | `respostas` | questão respondida em cada tentativa (acertou ou não) |
-| `tentativas` | tentativa de diagnóstico ou avaliação final (nota, acertos) |
+| `tentativas` | tentativa de diagnóstico ou avaliação final (nota, acertos, início, conclusão, pausas e tempo em segundos, sem contar as pausas) |
 | `resultados` | participante e micromódulo (progresso, notas do diagnóstico e da avaliação final, certificado) |
 
 Query:
