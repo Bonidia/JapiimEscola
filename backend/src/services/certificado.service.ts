@@ -11,7 +11,6 @@ import { conflict, forbidden, notFound } from '../errors/app-error.js'
 const TIPO_APROVACAO = 'APROVACAO'
 const TIPO_PARTICIPACAO = 'PARTICIPACAO'
 const NOTA_MINIMA_APROVACAO = 60
-const MAX_TENTATIVAS = 3
 
 function temCodigoPrisma(error: unknown, codigo: string) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === codigo
@@ -47,10 +46,10 @@ async function resumirAvaliacaoFinal(identidadeId: string, micromoduloId: string
   }
 }
 
-// RF07 — o certificado sai depois do conteúdo concluído (unidades e atividade
-// obrigatória) e da avaliação final: APROVACAO quando a maior nota atinge 60%,
-// PARTICIPACAO quando as 3 tentativas acabaram sem atingir. Com tentativas
-// restantes e sem aprovação, ainda não há certificado, para o tipo não mudar depois.
+// RF05/RF07 — emitir o certificado encerra a avaliação final. Ele sai depois do
+// conteúdo concluído (unidades e atividade obrigatória) e de ao menos uma tentativa
+// concluída: APROVACAO quando a maior nota atinge 60%, PARTICIPACAO caso contrário.
+// Tentativas restantes não impedem o encerramento: quem encerra abre mão delas.
 async function avaliarElegibilidade(identidadeId: string, micromoduloId: string) {
   const { concluido } = await calcularProgresso(identidadeId, micromoduloId)
   if (!concluido) {
@@ -59,11 +58,9 @@ async function avaliarElegibilidade(identidadeId: string, micromoduloId: string)
 
   const { tentativas, melhorNota } = await resumirAvaliacaoFinal(identidadeId, micromoduloId)
   if (melhorNota !== null && melhorNota >= NOTA_MINIMA_APROVACAO) return TIPO_APROVACAO
-  if (tentativas >= MAX_TENTATIVAS) return TIPO_PARTICIPACAO
+  if (tentativas > 0) return TIPO_PARTICIPACAO
 
-  throw conflict(
-    'Realize a avaliação final antes de emitir o certificado: ele sai com a aprovação ou ao fim das 3 tentativas.',
-  )
+  throw conflict('Realize a avaliação final antes de emitir o certificado.')
 }
 
 // Serialização padrão de um certificado (com QR da URL de validação).

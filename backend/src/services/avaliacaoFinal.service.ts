@@ -37,6 +37,17 @@ async function resumirTentativas(identidadeId: string, avaliacaoId: string) {
   }
 }
 
+// RF05/RF07 — emitir o certificado encerra a avaliação: não há novas tentativas depois dele.
+async function avaliacaoEncerrada(usuarioId: string, micromoduloId: string) {
+  const certificado = await prisma.certificado.findUnique({
+    where: {
+      participanteUsuarioId_micromoduloId: { participanteUsuarioId: usuarioId, micromoduloId },
+    },
+    select: { id: true },
+  })
+  return certificado !== null
+}
+
 // RF03/RF05 — a avaliação final só é liberada depois do diagnóstico e da
 // conclusão do conteúdo do micromódulo (unidades e atividade obrigatória).
 // Assim o participante não chega ao diagnóstico já conhecendo as questões.
@@ -54,14 +65,20 @@ export async function obterAvaliacaoFinal(usuarioId: string, micromoduloId: stri
   const resumo = await resumirTentativas(identidade.id, avaliacao.id)
   const requisitos = await verificarRequisitos(identidade.id, micromoduloId)
   const liberada = requisitos.diagnosticoRealizado && requisitos.conteudoConcluido
+  const encerrada = await avaliacaoEncerrada(usuarioId, micromoduloId)
+  const podeTentar = resumo.podeTentar && !encerrada
 
   return {
     notaMinimaAprovacao: NOTA_MINIMA_APROVACAO,
     maxTentativas: MAX_TENTATIVAS,
     ...resumo,
+    tentativasRestantes: encerrada ? 0 : resumo.tentativasRestantes,
+    podeTentar,
+    encerrada,
+    podeEncerrar: !encerrada && resumo.tentativasRealizadas > 0 && requisitos.conteudoConcluido,
     requisitos,
     liberada,
-    questoes: liberada && resumo.podeTentar ? await listarQuestoesEmbaralhadas(micromoduloId) : [],
+    questoes: liberada && podeTentar ? await listarQuestoesEmbaralhadas(micromoduloId) : [],
   }
 }
 
@@ -80,6 +97,10 @@ export async function enviarAvaliacaoFinal(
   }
   if (!requisitos.conteudoConcluido) {
     throw conflict('Conclua o conteúdo do micromódulo antes da avaliação final.')
+  }
+
+  if (await avaliacaoEncerrada(usuarioId, micromoduloId)) {
+    throw conflict('A avaliação final foi encerrada com a emissão do certificado.')
   }
 
   const antes = await resumirTentativas(identidade.id, avaliacao.id)
