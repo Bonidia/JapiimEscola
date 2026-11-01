@@ -1,6 +1,8 @@
 import { prisma } from '../lib/prisma.js'
 import { gerarFeedbackAtividade } from '../lib/feedbackAtividade.js'
 import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
+import { PerfilAcesso } from '../constants/perfilAcesso.js'
+import { garantirMicromoduloVisivel } from './editorial.service.js'
 import { diagnosticoPendente } from './avaliacoes.shared.js'
 import { atualizarProgresso, calcularProgresso } from './progresso.service.js'
 import { conflict, forbidden, notFound } from '../errors/app-error.js'
@@ -48,6 +50,7 @@ async function verificarRequisitos(identidadeId: string, micromoduloId: string) 
 // apresenta a atividade e, se já respondida, a resposta e o feedback.
 export async function obterAtividade(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId)
+  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
   const atividade = await carregarAtividade(micromoduloId)
 
   const resposta = await prisma.respostaAtividade.findUnique({
@@ -77,6 +80,7 @@ export async function responderAtividade(
   input: ResponderAtividadeInput,
 ) {
   const identidade = await exigirIdentidade(usuarioId)
+  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
   const atividade = await carregarAtividade(micromoduloId)
 
   const requisitos = await verificarRequisitos(identidade.id, micromoduloId)

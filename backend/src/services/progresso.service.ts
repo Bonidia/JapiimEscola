@@ -2,6 +2,8 @@ import { prisma } from '../lib/prisma.js'
 import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
 import { diagnosticoPendente } from './avaliacoes.shared.js'
 import { conflict, forbidden, notFound } from '../errors/app-error.js'
+import { PerfilAcesso } from '../constants/perfilAcesso.js'
+import { garantirMicromoduloVisivel } from './editorial.service.js'
 
 // RF06/RF15 — o progresso de um micromódulo vem das unidades que o participante
 // concluiu (tabela unidades_concluidas), uma a uma e na ordem. A partir delas
@@ -122,6 +124,7 @@ export async function calcularProgresso(identidadeId: string, micromoduloId: str
 // RF06 — progresso do participante em um micromódulo (sem nada concluído = 0%).
 export async function obterProgressoMicromodulo(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId)
+  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
   const micromodulo = await carregarMicromodulo(micromoduloId)
   return calcularVisao(identidade.id, micromodulo)
 }
@@ -136,6 +139,7 @@ export async function concluirUnidade(
   unidadeId: string,
 ) {
   const identidade = await exigirIdentidade(usuarioId)
+  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
   const micromodulo = await carregarMicromodulo(micromoduloId)
 
   const unidade = micromodulo.unidadesConteudo.find((u) => u.id === unidadeId)

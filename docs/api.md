@@ -32,7 +32,7 @@ Todos os erros têm o mesmo formato:
 
 ### Estados editoriais (RF22)
 
-Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICADO`. Itens novos começam como `RASCUNHO`. **O participante só enxerga itens publicados**; para ele, os demais respondem 404. Autores e administradores veem tudo.
+Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICADO`. Itens novos começam como `RASCUNHO`. **O participante só enxerga itens publicados**; para ele, os demais respondem 404, inclusive nas rotas da jornada (diagnóstico, avaliação final, atividade e progresso do micromódulo). Certificados já emitidos continuam disponíveis e válidos se o micromódulo sair de publicação. Autores e administradores veem tudo.
 
 ---
 
