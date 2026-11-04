@@ -1,32 +1,48 @@
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../lib/api'
 import { useLoad } from '../lib/useLoad'
 import { useToast } from '../context/toast-context'
-import type { DiagnosticoEstado, Resposta } from '../lib/types'
+import type { Resposta } from '../lib/types'
+import { carregarDiagnostico } from '../lib/diagnostico'
 import { Carregando, Erro } from '../components/Feedback'
 import QuestionFlow from '../components/QuestionFlow'
 
 // Diagnóstico (TL04): feito uma única vez por micromódulo, antes do conteúdo.
 function DiagnosticPage() {
   const { id = '' } = useParams()
+  return <Diagnostico key={id} id={id} />
+}
+
+function Diagnostico({ id }: { id: string }) {
   const navigate = useNavigate()
   const toast = useToast()
-  const { data, error, loading } = useLoad(
-    () => api<DiagnosticoEstado>(`/micromodulos/${id}/diagnostico`),
+  const { data, error, loading, reload } = useLoad(
+    () => carregarDiagnostico(id),
     [id],
   )
 
-  // Módulo sem diagnóstico configurado (404): segue direto para o conteúdo.
-  if (error instanceof ApiError && error.status === 404) {
-    navigate(`/modulo/${id}`, { replace: true })
-    return null
-  }
   if (loading) return <Carregando />
-  if (error || !data) return <section className="page-shell"><Erro erro={error} /></section>
+  if (error) return (
+    <section className="page-shell">
+      <Erro erro={error} />
+      <button className="btn btn-secondary" onClick={reload}>Tentar novamente</button>
+      <Link className="btn btn-secondary" to="/painel">Voltar ao painel</Link>
+    </section>
+  )
+  // A página de estudo ainda verifica a visibilidade/existência do catálogo.
+  if (!data) return <Navigate to={`/modulo/${id}`} replace />
 
   async function enviar(respostas: Resposta[]) {
-    await api(`/micromodulos/${id}/diagnostico`, { method: 'POST', body: { respostas } })
-    toast('Diagnóstico concluído e progresso registrado.')
+    try {
+      await api(`/micromodulos/${id}/diagnostico`, { method: 'POST', body: { respostas } })
+    } catch (erro) {
+      // Outra aba pode ter concluído, ou a resposta do primeiro envio se perdido.
+      // Só confirmamos a conclusão após consultar o estado persistido.
+      if (!(erro instanceof ApiError && erro.status === 409)) throw erro
+      const estado = await carregarDiagnostico(id)
+      if (!estado?.jaRealizado) throw erro
+    }
+    toast('Diagnóstico concluído. Você pode iniciar o estudo.')
     navigate(`/modulo/${id}`, { replace: true })
   }
 
@@ -40,13 +56,20 @@ function DiagnosticPage() {
         </div>
       </div>
 
-      {data.jaRealizado || !data.questoes?.length ? (
+      {data.jaRealizado ? (
         <div className="card question-card">
           <h2>Diagnóstico já realizado</h2>
           <p>Ele é aplicado uma única vez. Você pode seguir para o conteúdo.</p>
           <Link className="btn btn-primary" to={`/modulo/${id}`}>
             Ir para o conteúdo
           </Link>
+        </div>
+      ) : data.questoes.length === 0 ? (
+        <div className="card question-card">
+          <h2>Diagnóstico sem questões disponíveis</h2>
+          <p>O diagnóstico está configurado, mas precisa de questões para ser realizado. Informe a equipe responsável pelo conteúdo.</p>
+          <button className="btn btn-secondary" onClick={reload}>Consultar novamente</button>
+          <Link className="btn btn-secondary" to="/painel">Voltar ao painel</Link>
         </div>
       ) : (
         <QuestionFlow

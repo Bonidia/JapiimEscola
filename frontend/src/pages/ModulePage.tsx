@@ -2,34 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../lib/api'
 import { useLoad } from '../lib/useLoad'
-import type {
-  AtividadeEstado,
-  DiagnosticoEstado,
-  Micromodulo,
-  ProgressoDetalhe,
-  Unidade,
-} from '../lib/types'
+import { carregarModulo } from '../lib/carregarModulo'
+import type { ProgressoDetalhe, Unidade } from '../lib/types'
 import { Carregando, Erro, ProgressBar } from '../components/Feedback'
-
-// Recursos opcionais (atividade/diagnóstico) devolvem 404 quando o módulo não os tem.
-async function opcional<T>(p: Promise<T>): Promise<T | null> {
-  try {
-    return await p
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null
-    throw e
-  }
-}
-
-async function carregarModulo(id: string) {
-  const [modulo, progresso, diagnostico, atividade] = await Promise.all([
-    api<Micromodulo>(`/micromodulos/${id}`),
-    api<ProgressoDetalhe>(`/me/micromodulos/${id}/progresso`),
-    opcional(api<DiagnosticoEstado>(`/micromodulos/${id}/diagnostico`)),
-    opcional(api<AtividadeEstado>(`/micromodulos/${id}/atividade`)),
-  ])
-  return { modulo, progresso, diagnostico, atividade }
-}
 
 const VIDEO_DIRETO = /\.(mp4|webm|ogg)(\?|$)/i
 
@@ -41,8 +16,8 @@ function ConteudoUnidade({ unidade }: { unidade: Unidade }) {
       <span className="slide-kicker">
         Unidade {unidade.ordem} · {tipo.toLowerCase()}
       </span>
-      {tipo === 'TEXTO' && <p style={{ fontSize: '1.3rem' }}>{texto}</p>}
-      {tipo === 'IMAGEM' && url && <img src={url} alt={texto ?? 'Imagem do conteúdo'} style={{ maxHeight: '50vh', margin: '0 auto' }} />}
+      {tipo === 'TEXTO' && <p style={{ fontSize: '1.3rem', whiteSpace: 'pre-wrap' }}>{texto}</p>}
+      {tipo === 'IMAGEM' && url && <img src={url} alt={texto ?? 'Imagem do conteúdo'} style={{ maxWidth: '100%', maxHeight: '50vh', objectFit: 'contain', margin: '0 auto' }} />}
       {tipo === 'VIDEO' && url && (VIDEO_DIRETO.test(url) ? <video src={url} controls style={{ width: '100%' }} /> : null)}
       {(tipo === 'SLIDE' || (tipo === 'VIDEO' && url && !VIDEO_DIRETO.test(url))) && url && (
         <a className="btn btn-primary" href={url} target="_blank" rel="noreferrer">
@@ -56,16 +31,26 @@ function ConteudoUnidade({ unidade }: { unidade: Unidade }) {
 
 function ModulePage() {
   const { id = '' } = useParams()
+  return <Modulo key={id} id={id} />
+}
+
+function Modulo({ id }: { id: string }) {
   const { data, error, loading, reload } = useLoad(() => carregarModulo(id), [id])
   if (loading) return <Carregando />
-  if (error || !data) return <section className="page-shell"><Erro erro={error} /></section>
+  if (error || !data) return (
+    <section className="page-shell">
+      <Erro erro={error} />
+      <button className="btn btn-secondary" onClick={reload}>Tentar novamente</button>
+      <Link className="btn btn-secondary" to="/painel">Voltar ao painel</Link>
+    </section>
+  )
 
-  // RF03: com diagnóstico pendente, o back barra o conteúdo; levamos a pessoa até ele.
-  if (data.diagnostico && !data.diagnostico.jaRealizado) {
+  // RF03: diagnóstico pendente bloqueia a conclusão das unidades no backend.
+  if (data.etapa === 'diagnostico') {
     return <Navigate to={`/modulo/${id}/diagnostico`} replace />
   }
-  // key = reinicia o estado do player quando os dados são recarregados.
-  return <Player key={id} id={id} dados={data} recarregar={reload} />
+  // O carregamento desmonta o player, sincronizando o estado após reload.
+  return <Player id={id} dados={data} recarregar={reload} />
 }
 
 function Player({
@@ -74,7 +59,7 @@ function Player({
   recarregar,
 }: {
   id: string
-  dados: NonNullable<Awaited<ReturnType<typeof carregarModulo>>>
+  dados: Extract<Awaited<ReturnType<typeof carregarModulo>>, { etapa: 'estudo' }>
   recarregar: () => void
 }) {
   const { modulo, atividade } = dados
