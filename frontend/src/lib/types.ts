@@ -94,11 +94,9 @@ export interface ProgressoDetalhe {
   concluido: boolean
 }
 
-export interface DiagnosticoEstado {
-  jaRealizado: boolean
-  nota?: number
-  questoes?: Questao[]
-}
+export type DiagnosticoEstado =
+  | { jaRealizado: true; nota: string | number | null }
+  | { jaRealizado: false; questoes: Questao[] }
 
 export interface AtividadeEstado {
   atividade: { enunciado: string; obrigatoria: boolean }
