@@ -2,7 +2,9 @@ import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { carregarModulo } from '../src/lib/carregarModulo'
 import { carregarDiagnostico } from '../src/lib/diagnostico'
-import { ApiError } from '../src/lib/api'
+import { api, ApiError } from '../src/lib/api'
+import { indiceRetomada } from '../src/lib/retomada'
+import type { ProgressoDetalhe } from '../src/lib/types'
 
 const fetchOriginal = globalThis.fetch
 afterEach(() => { globalThis.fetch = fetchOriginal })
@@ -95,4 +97,32 @@ test('falha de conexão do diagnóstico não inicia outras consultas', async () 
   globalThis.fetch = async () => { consultas++; throw new TypeError('offline') }
   await assert.rejects(carregarModulo('m'), TypeError)
   assert.equal(consultas, 1)
+})
+
+test('reentrada usa ID devolvido pelo GET após confirmação do POST, sem percentual como índice', async () => {
+  const unidades = ['u1', 'u2', 'u3'].map((id, i) => ({ id, ordem: i + 1, tipoConteudo: 'TEXTO', conteudoTexto: 'Teste', urlMidia: null }))
+  let salvo = false
+  globalThis.fetch = async (input, opcoes) => {
+    const path = String(input).replace('/api/v1', '')
+    if (path === '/me/micromodulos/m/unidades/u1/concluir') {
+      assert.equal(opcoes?.method, 'POST')
+      assert.equal(opcoes?.body, undefined)
+      salvo = true
+      return Response.json({ unidadeRetomada: { id: 'u2', ordem: 2 } })
+    }
+    if (path === diagnostico) return Response.json({ jaRealizado: true, nota: '100' })
+    if (path === modulo) return Response.json({ id: 'm', titulo: 'Teste', unidadesConteudo: unidades })
+    if (path === atividade) return Response.json(semAtividade.body, { status: 404 })
+    if (path === progresso) return Response.json({
+      totalUnidades: 3, unidadesConcluidas: 2, percentualProgresso: 67,
+      unidadeRetomada: { id: salvo ? 'u2' : 'u1', ordem: salvo ? 2 : 1 }, atividade: null, concluido: false,
+    })
+    assert.fail(`Consulta inesperada: ${path}`)
+  }
+  await api<ProgressoDetalhe>('/me/micromodulos/m/unidades/u1/concluir', { method: 'POST' })
+  const reentrada = await carregarModulo('m')
+  if (reentrada.etapa !== 'estudo') assert.fail('Deveria abrir estudo')
+  const indice = indiceRetomada(reentrada.modulo.unidadesConteudo, reentrada.progresso, false)
+  assert.equal(indice, 1)
+  assert.equal(reentrada.modulo.unidadesConteudo[indice!].id, 'u2')
 })

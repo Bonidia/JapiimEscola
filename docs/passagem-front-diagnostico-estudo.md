@@ -1,5 +1,21 @@
 # Passagem: diagnóstico e entrada no estudo — Mariana → Sabrina
 
+> Atualização de 05/11/2026: a segunda etapa foi assumida pela Mariana na branch
+> `feat/front-estudo-validacao`, a partir do merge do PR #33 (`ec13c11`). O contrato
+> de progresso foi integrado por ID de retomada. Alterações, testes atuais e
+> limitações da validação autenticada/visual estão em [validacao-front-estudo.md](validacao-front-estudo.md).
+> O registro de 04/11 abaixo permanece como histórico da primeira etapa.
+>
+> Confirmação manual da etapa 2 em 05/11: Mariana consultou uma unidade concluída
+> e retomada `f26236f8-664c-4aaa-af81-e4ffa3019732` (ordem 2) e confirmou a Unidade 2
+> imagem na tela e 50% no painel. Retomada funcionou nesse cenário. A seleção por
+> ID foi conferida no código e em teste do player com percentuais divergentes;
+> 7 testes de player/retomada passaram. Slides e vídeo seguem pendentes por falta
+> de conteúdo publicado. Mariana confirmou também em 05/11: Ctrl+R abriu a Unidade 2;
+> Sair → login com a mesma conta → painel 50% → Continuar abriu a Unidade 2 novamente.
+> Recarregamento e saída/reentrada aprovados nesse cenário; detalhes em
+> `validacao-front-estudo.md`.
+
 Registro de 04/11/2026. Branch confirmada: `feat/front-diagnostico-estudo-mariana`.
 Base local observada: `2cc00fa`. Sem commit, push ou PR nesta execução, conforme solicitação.
 Cards: [diagnóstico](https://trello.com/c/yyy3ZFAT) e [estudo](https://trello.com/c/HUNaHavr).

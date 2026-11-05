@@ -46,7 +46,10 @@ function DashboardPage() {
           <span className="eyebrow" style={{ color: '#9cf2f7' }}>
             Sua formação
           </span>
-          <h1>Olá, {usuario?.nomeCompleto.split(' ')[0]}! Vamos continuar?</h1>
+          <h1>
+            <span className="welcome-greeting">Olá, {usuario?.nomeCompleto.split(' ')[0]}!</span>{' '}
+            <span className="welcome-prompt">Vamos continuar?</span>
+          </h1>
           <p>
             {concluidos > 0
               ? `Você já concluiu ${concluidos} micromódulo(s).`
