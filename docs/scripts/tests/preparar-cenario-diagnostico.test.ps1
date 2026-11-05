@@ -94,7 +94,7 @@ function Invoke-RestMethod {
         }
         return $f
     }
-    if ($path -like '/me/micromodulos/*/progresso') { return @{ unidadesConcluidas = 0 } }
+    if ($path -like '/me/micromodulos/*/progresso') { return @{ unidadesConcluidas = 0; unidadeRetomada = @{ id = 'u-retomada'; ordem = 1 } } }
     throw "Consulta não prevista: $Method $path"
 }
 
@@ -169,5 +169,6 @@ foreach ($modoConsulta in @('reutilizar', 'criar')) {
     Assert-Teste (@($global:JapiimTestechamadas | Where-Object { $_ -notlike 'GET *' -and $_ -ne 'POST /auth/login' }).Count -eq 0) 'consulta não escreve no catálogo'
     Assert-Teste ($saida -match 'CONSULTA:') 'modo de consulta identificado'
     Assert-Teste ($saida -notmatch 'TOKEN-SIMULADO') 'consulta não expõe token'
+    if ($modoConsulta -eq 'reutilizar') { Assert-Teste ($saida -match 'retomada ID=u-retomada; ordem=1') 'consulta expõe ID real de retomada retornado pelo endpoint' }
 }
 Write-Host 'PASSOU: consulta com ou sem cenário exige só participante e não escreve registros.'

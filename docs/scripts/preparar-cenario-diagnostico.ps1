@@ -160,6 +160,8 @@ try {
             $detalhe = Invoke-Japiim GET "/micromodulos/$($resumo.id)" $participanteHeaders
             $estado = Get-Diagnostico $resumo.id
             Write-Host "Micromódulo: $($resumo.id) | $($resumo.titulo)"
+            $progressoConsulta = Invoke-Japiim GET "/me/micromodulos/$($resumo.id)/progresso" $participanteHeaders
+            Write-Host "  Progresso: $($progressoConsulta.unidadesConcluidas) unidades concluídas; retomada ID=$($progressoConsulta.unidadeRetomada.id); ordem=$($progressoConsulta.unidadeRetomada.ordem)."
             if (-not $estado.Configurado) {
                 Write-Host '  Diagnóstico: ausente (404 específico).'
             } elseif ($estado.Estado.jaRealizado) {

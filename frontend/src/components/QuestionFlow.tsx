@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Questao, Resposta } from '../lib/types'
 import { Erro } from './Feedback'
 
@@ -18,6 +18,10 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<unknown>(null)
   const envioEmCurso = useRef(false)
+  const enunciadoRef = useRef<HTMLHeadingElement>(null)
+  const erroRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { enunciadoRef.current?.focus() }, [indice])
+  useEffect(() => { if (erro) erroRef.current?.focus() }, [erro])
 
   const questao = questoes[indice]
   const progresso = ((indice + 1) / questoes.length) * 100
@@ -56,7 +60,7 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
 
   return (
     <div className="quiz-layout">
-      <form className="card question-card" onSubmit={handleSubmit}>
+      <form className="card question-card" onSubmit={handleSubmit} aria-busy={enviando}>
         <div className="progress-header">
           <span>
             Questão {indice + 1} de {questoes.length}
@@ -66,8 +70,8 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
         <div className="progress-track" style={{ '--progress': `${progresso}%` } as React.CSSProperties}>
           <span></span>
         </div>
-        <h2>{questao.enunciado}</h2>
-        <div className="option-list">
+        <h2 ref={enunciadoRef} tabIndex={-1} id={`titulo-${questao.id}`}>{questao.enunciado}</h2>
+        <fieldset className="option-list question-options" aria-labelledby={`titulo-${questao.id}`} disabled={enviando}>
           {questao.alternativas.map((alt) => (
             <label className="option" key={alt.id}>
               <input
@@ -81,8 +85,9 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
               <span>{alt.texto}</span>
             </label>
           ))}
-        </div>
-        <Erro erro={erro} />
+        </fieldset>
+        <div ref={erroRef} tabIndex={-1}><Erro erro={erro} /></div>
+        {enviando && <p role="status">Enviando respostas. Aguarde a confirmação.</p>}
         <div className="form-actions">
           {indice > 0 ? (
             <button className="btn btn-secondary" type="button" disabled={enviando} onClick={() => { if (!envioEmCurso.current) setIndice(indice - 1) }}>
