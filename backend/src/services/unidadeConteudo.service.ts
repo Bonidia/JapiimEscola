@@ -2,6 +2,9 @@ import { prisma } from '../lib/prisma.js'
 import type { Prisma } from '../generated/prisma/client.js'
 import { AppError, badRequest, conflict, notFound } from '../errors/app-error.js'
 import type { TipoConteudo } from '../constants/tipoConteudo.js'
+import { PerfilAcesso } from '../constants/perfilAcesso.js'
+import { diagnosticoPendente } from './avaliacoes.shared.js'
+import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
 import {
   problemasDeConteudo,
   type AtualizarUnidadeInput,
@@ -20,6 +23,28 @@ const camposUnidade = {
   conteudoTexto: true,
   urlMidia: true,
 } as const
+
+// RF03 — com diagnóstico configurado, o conteúdo do micromódulo só é liberado ao
+// participante depois que ele realiza o diagnóstico. Autores e administradores
+// sempre veem o conteúdo.
+export async function conteudoBloqueadoPeloDiagnostico(
+  usuarioId: string,
+  perfilAcesso: string,
+  micromoduloId: string,
+) {
+  if (perfilAcesso !== PerfilAcesso.PARTICIPANTE) return false
+
+  const identidade = await buscarIdentidadePorParticipante(usuarioId)
+  if (identidade) return diagnosticoPendente(identidade.id, micromoduloId)
+
+  // Sem identidade longitudinal não há tentativa registrada: o conteúdo só fica
+  // liberado se o micromódulo não tiver diagnóstico.
+  const diagnostico = await prisma.avaliacao.findUnique({
+    where: { micromoduloId_tipo: { micromoduloId, tipo: 'DIAGNOSTICO' } },
+    select: { id: true },
+  })
+  return diagnostico !== null
+}
 
 async function garantirMicromodulo(id: string) {
   const micromodulo = await prisma.micromodulo.findUnique({ where: { id }, select: { id: true } })
@@ -153,7 +178,9 @@ export async function removerUnidade(micromoduloId: string, unidadeId: string) {
   await garantirMicromodulo(micromoduloId)
 
   await prisma.$transaction(async (tx) => {
-    const { count } = await tx.unidadeConteudo.deleteMany({ where: { id: unidadeId, micromoduloId } })
+    const { count } = await tx.unidadeConteudo.deleteMany({
+      where: { id: unidadeId, micromoduloId },
+    })
     if (count === 0) throw notFound('Unidade de conteúdo não encontrada.')
 
     const restantes = await tx.unidadeConteudo.findMany({
