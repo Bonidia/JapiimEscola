@@ -78,7 +78,7 @@ describe('Contrato diagnóstico → primeira unidade (sem alterar regras do back
     expect(inexistente.body.message).toBe('Micromódulo não encontrado.')
     const vazio = await criarMicromoduloPublicado()
     await prisma.avaliacao.create({ data: { micromoduloId: vazio.id, tipo: 'DIAGNOSTICO' } })
-    expect((await get(`/micromodulos/${vazio.id}/diagnostico`, sem.token)).body).toEqual({ jaRealizado: false, questoes: [] })
+    expect((await get(`/micromodulos/${vazio.id}/diagnostico`, sem.token)).body).toEqual({ jaRealizado: false, tentativaEmAndamento: null, questoes: [] })
     const unidades = await prisma.unidadeConteudo.findMany({ where: { micromoduloId: vazio.id } })
     expect((await post(`/me/micromodulos/${vazio.id}/unidades/${unidades[0].id}/concluir`, sem.token)).status).toBe(409)
   })
