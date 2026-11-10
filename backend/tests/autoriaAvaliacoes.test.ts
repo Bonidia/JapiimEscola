@@ -170,6 +170,16 @@ describe('Atividade do micromódulo criada pelo autor (RF15)', () => {
     expect((await del(rota, (await criarAutor()).token)).status).toBe(403)
   })
 
+  it('só autores do micromódulo ou administradores consultam a atividade de edição', async () => {
+    const { autor, micro } = await cenario()
+    const rota = `/micromodulos/${micro.id}/atividade`
+    await put(rota, autor.token, { enunciado: 'Enunciado' })
+
+    expect((await get(rota, (await criarAutor()).token)).status).toBe(403)
+    expect((await get(rota, autor.token)).status).toBe(200)
+    expect((await get(rota, (await criarAdmin()).token)).status).toBe(200)
+  })
+
   it('valida o enunciado', async () => {
     const { autor, micro } = await cenario()
     const rota = `/micromodulos/${micro.id}/atividade`

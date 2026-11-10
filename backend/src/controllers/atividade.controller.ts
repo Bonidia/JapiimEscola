@@ -8,16 +8,19 @@ import {
   salvarAtividade,
   removerAtividade,
 } from '../services/atividade.service.js'
-import { registrarEdicao } from '../services/editorial.service.js'
+import { garantirPodeEditarMicromodulo, registrarEdicao } from '../services/editorial.service.js'
 
-// O participante recebe a atividade da sua jornada; autores e administradores, a de edição.
+// O participante recebe a atividade da sua jornada; os autores do micromódulo e
+// os administradores, a de edição (os demais autores recebem 403).
 export async function getAtividade(request: Request, response: Response) {
   const { micromoduloId } = atividadeParamSchema.parse(request.params)
-  const atividade =
-    request.user!.perfilAcesso === PerfilAcesso.PARTICIPANTE
-      ? await obterAtividade(request.user!.id, micromoduloId)
-      : await obterAtividadeParaEdicao(micromoduloId)
-  response.status(200).json(atividade)
+  if (request.user!.perfilAcesso === PerfilAcesso.PARTICIPANTE) {
+    response.status(200).json(await obterAtividade(request.user!.id, micromoduloId))
+    return
+  }
+
+  await garantirPodeEditarMicromodulo(request.user!, micromoduloId)
+  response.status(200).json(await obterAtividadeParaEdicao(micromoduloId))
 }
 
 export async function postRespostaAtividade(request: Request, response: Response) {
