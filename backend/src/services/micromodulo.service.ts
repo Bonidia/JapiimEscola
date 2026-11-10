@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js'
 import { conflict, notFound } from '../errors/app-error.js'
+import { conteudoBloqueadoPeloDiagnostico } from './unidadeConteudo.service.js'
 import { AcaoEditorial, EstadoEditorial } from '../constants/estadoEditorial.js'
 import {
   filtroVisibilidade,
@@ -35,7 +36,9 @@ export async function listarMicromodulos(perfilAcesso: string) {
 // Micromódulo com suas unidades de conteúdo em ordem, as formações que o utilizam
 // e, para autores e administradores, seus autores. Para o participante, um
 // micromódulo não publicado é tratado como inexistente.
-export async function buscarMicromodulo(id: string, perfilAcesso: string) {
+// RF03 — antes do diagnóstico, o participante recebe a sequência das unidades
+// (id, ordem e tipo) sem o texto nem a mídia, e conteudoLiberado vem falso.
+export async function buscarMicromodulo(id: string, perfilAcesso: string, usuarioId?: string) {
   const comAutores = podeVerNaoPublicados(perfilAcesso)
 
   const micromodulo = await prisma.micromodulo.findUnique({
@@ -60,10 +63,15 @@ export async function buscarMicromodulo(id: string, perfilAcesso: string) {
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
 
   const { unidadesConteudo, formacoes, autores, ...dadosMicromodulo } = micromodulo
+  const bloqueado =
+    usuarioId !== undefined && (await conteudoBloqueadoPeloDiagnostico(usuarioId, perfilAcesso, id))
 
   return {
     ...dadosMicromodulo,
-    unidadesConteudo,
+    conteudoLiberado: !bloqueado,
+    unidadesConteudo: bloqueado
+      ? unidadesConteudo.map((unidade) => ({ ...unidade, conteudoTexto: null, urlMidia: null }))
+      : unidadesConteudo,
     formacoes: formacoes.map((vinculo) => ({ ...vinculo.formacao, ordem: vinculo.ordem })),
     ...(comAutores ? { autores: autores.map((autoria) => autoria.usuario) } : {}),
   }

@@ -25,7 +25,7 @@ Todos os erros têm o mesmo formato:
 |---|---|
 | 400 | Requisição incoerente com o estado atual (ex.: lista de reordenação incompleta, mesmo estado editorial) |
 | 401 | Token ausente, inválido ou expirado (inclusive após troca de senha ou bloqueio da conta) |
-| 403 | Perfil sem permissão, autor que não é autor do micromódulo, ou conta bloqueada |
+| 403 | Perfil sem permissão, autor que não é autor do micromódulo, conta bloqueada ou participante sem o diagnóstico do micromódulo |
 | 404 | Recurso inexistente — ou, para o participante, conteúdo não publicado |
 | 409 | Conflito com regras de negócio (posição ocupada, e-mail em uso, item em uso etc.) |
 | 422 | Corpo, parâmetro ou query inválidos |
@@ -117,6 +117,7 @@ Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICAD
   "titulo": "Escrevendo bons prompts",
   "duracaoEstimadaMinutos": 10,
   "status": "PUBLICADO",
+  "conteudoLiberado": true,
   "unidadesConteudo": [
     { "id": "…", "ordem": 1, "tipoConteudo": "TEXTO", "conteudoTexto": "…", "urlMidia": null }
   ],
@@ -126,6 +127,8 @@ Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICAD
 ```
 
 `autores` não aparece para o participante, e `formacoes` mostra a ele só as publicadas.
+
+**Conteúdo antes do diagnóstico (RF03):** se o micromódulo tem diagnóstico e o participante ainda não o concluiu, a resposta traz `conteudoLiberado: false` e as unidades só com `id`, `ordem` e `tipoConteudo`, com `conteudoTexto` e `urlMidia` nulos. Depois do diagnóstico, ou em micromódulo sem diagnóstico, `conteudoLiberado` é `true`. Para autores e administradores é sempre `true`.
 
 **Excluir** — 409 se o micromódulo estiver associado a alguma formação ou já tiver progresso, tentativas, respostas de atividade ou certificados de participantes.
 
@@ -173,7 +176,7 @@ Rotas em `/micromodulos/:micromoduloId/unidades`.
 | `PUT /ordem` | autores do micromódulo, ADMIN | Define a sequência |
 | `DELETE /:unidadeId` | autores do micromódulo, ADMIN | Remove → 204 e reorganiza as posições |
 
-Para o participante, as unidades de um micromódulo não publicado respondem 404 **(RF22)**.
+Para o participante, as unidades de um micromódulo não publicado respondem 404 **(RF22)**. Se o micromódulo tem diagnóstico e o participante ainda não o concluiu, `GET /` e `GET /:unidadeId` respondem 403 **(RF03)**.
 
 **Criar**
 

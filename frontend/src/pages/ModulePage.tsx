@@ -1,80 +1,44 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { api, ApiError } from '../lib/api'
+import { api } from '../lib/api'
 import { useLoad } from '../lib/useLoad'
-import type {
-  AtividadeEstado,
-  DiagnosticoEstado,
-  Micromodulo,
-  ProgressoDetalhe,
-  Unidade,
-} from '../lib/types'
+import { carregarModulo } from '../lib/carregarModulo'
+import { indiceRetomada, limiteNavegacao } from '../lib/retomada'
+import type { ProgressoDetalhe } from '../lib/types'
 import { Carregando, Erro, ProgressBar } from '../components/Feedback'
-
-// Recursos opcionais (atividade/diagnóstico) devolvem 404 quando o módulo não os tem.
-async function opcional<T>(p: Promise<T>): Promise<T | null> {
-  try {
-    return await p
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null
-    throw e
-  }
-}
-
-async function carregarModulo(id: string) {
-  const [modulo, progresso, diagnostico, atividade] = await Promise.all([
-    api<Micromodulo>(`/micromodulos/${id}`),
-    api<ProgressoDetalhe>(`/me/micromodulos/${id}/progresso`),
-    opcional(api<DiagnosticoEstado>(`/micromodulos/${id}/diagnostico`)),
-    opcional(api<AtividadeEstado>(`/micromodulos/${id}/atividade`)),
-  ])
-  return { modulo, progresso, diagnostico, atividade }
-}
-
-const VIDEO_DIRETO = /\.(mp4|webm|ogg)(\?|$)/i
-
-// Mostra uma unidade de conteúdo conforme o tipo (RF04/RF12).
-function ConteudoUnidade({ unidade }: { unidade: Unidade }) {
-  const { tipoConteudo: tipo, conteudoTexto: texto, urlMidia: url } = unidade
-  return (
-    <>
-      <span className="slide-kicker">
-        Unidade {unidade.ordem} · {tipo.toLowerCase()}
-      </span>
-      {tipo === 'TEXTO' && <p style={{ fontSize: '1.3rem' }}>{texto}</p>}
-      {tipo === 'IMAGEM' && url && <img src={url} alt={texto ?? 'Imagem do conteúdo'} style={{ maxHeight: '50vh', margin: '0 auto' }} />}
-      {tipo === 'VIDEO' && url && (VIDEO_DIRETO.test(url) ? <video src={url} controls style={{ width: '100%' }} /> : null)}
-      {(tipo === 'SLIDE' || (tipo === 'VIDEO' && url && !VIDEO_DIRETO.test(url))) && url && (
-        <a className="btn btn-primary" href={url} target="_blank" rel="noreferrer">
-          {tipo === 'SLIDE' ? 'Abrir apresentação' : 'Assistir ao vídeo'}
-        </a>
-      )}
-      {tipo !== 'TEXTO' && texto && <div className="prompt-example">{texto}</div>}
-    </>
-  )
-}
+import ConteudoUnidade from '../components/ConteudoUnidade'
 
 function ModulePage() {
   const { id = '' } = useParams()
-  const { data, error, loading, reload } = useLoad(() => carregarModulo(id), [id])
-  if (loading) return <Carregando />
-  if (error || !data) return <section className="page-shell"><Erro erro={error} /></section>
-
-  // RF03: com diagnóstico pendente, o back barra o conteúdo; levamos a pessoa até ele.
-  if (data.diagnostico && !data.diagnostico.jaRealizado) {
-    return <Navigate to={`/modulo/${id}/diagnostico`} replace />
-  }
-  // key = reinicia o estado do player quando os dados são recarregados.
-  return <Player key={id} id={id} dados={data} recarregar={reload} />
+  return <Modulo key={id} id={id} />
 }
 
-function Player({
+function Modulo({ id }: { id: string }) {
+  const { data, error, loading, reload } = useLoad(() => carregarModulo(id), [id])
+  if (loading) return <Carregando />
+  if (error || !data) return (
+    <section className="page-shell">
+      <Erro erro={error} />
+      <button className="btn btn-secondary" onClick={reload}>Tentar novamente</button>
+      <Link className="btn btn-secondary" to="/painel">Voltar ao painel</Link>
+    </section>
+  )
+
+  // RF03: diagnóstico pendente bloqueia a conclusão das unidades no backend.
+  if (data.etapa === 'diagnostico') {
+    return <Navigate to={`/modulo/${id}/diagnostico`} replace />
+  }
+  // O carregamento desmonta o player, sincronizando o estado após reload.
+  return <Player id={id} dados={data} recarregar={reload} />
+}
+
+export function Player({
   id,
   dados,
   recarregar,
 }: {
   id: string
-  dados: NonNullable<Awaited<ReturnType<typeof carregarModulo>>>
+  dados: Extract<Awaited<ReturnType<typeof carregarModulo>>, { etapa: 'estudo' }>
   recarregar: () => void
 }) {
   const { modulo, atividade } = dados
@@ -84,17 +48,37 @@ function Player({
   const total = unidades.length + (temAtividade ? 1 : 0)
 
   const [progresso, setProgresso] = useState(dados.progresso)
-  // Retoma do ponto salvo: primeira unidade ainda não concluída.
-  const [indice, setIndice] = useState(() =>
-    Math.min(dados.progresso.unidadesConcluidas, Math.max(total - 1, 0)),
-  )
+  const [indice, setIndice] = useState(() => indiceRetomada(unidades, dados.progresso, temAtividade) ?? 0)
   const [erro, setErro] = useState<unknown>(null)
   const [ocupado, setOcupado] = useState(false)
+  const [midia, setMidia] = useState<{ id: string; pronta: boolean } | null>(null)
+  const operacaoEmCurso = useRef(false)
+  const conteudoRef = useRef<HTMLElement>(null)
+  const erroRef = useRef<HTMLDivElement>(null)
+  const primeiroFoco = useRef(true)
+
+  useEffect(() => {
+    if (primeiroFoco.current) { primeiroFoco.current = false; return }
+    conteudoRef.current?.focus()
+  }, [indice])
+
+  useEffect(() => {
+    if (erro) erroRef.current?.focus()
+  }, [erro])
 
   // Atividade (texto livre)
   const [texto, setTexto] = useState(atividade?.resposta?.respostaTexto ?? '')
   const [feedback, setFeedback] = useState(atividade?.resposta?.feedbackGerado ?? '')
   const [respondida, setRespondida] = useState(Boolean(atividade?.resposta))
+
+  const maisAlto = limiteNavegacao(unidades, progresso)
+  if (maisAlto === null) return (
+    <section className="page-shell">
+      <div className="alert" role="alert">O progresso retornado não identifica uma unidade de retomada válida. Sincronize os dados; se persistir, informe a equipe responsável.</div>
+      <button className="btn btn-secondary" onClick={recarregar}>Sincronizar progresso</button>
+      <Link className="btn btn-secondary" to="/painel">Voltar ao painel</Link>
+    </section>
+  )
 
   if (total === 0) {
     return (
@@ -108,43 +92,49 @@ function Player({
   }
 
   const naAtividade = temAtividade && indice === unidades.length
+  const fronteira = maisAlto
   const unidadeAtual = naAtividade ? null : unidades[indice]
   const ultima = indice === total - 1
-  const maisAlto = progresso.unidadesConcluidas // só dá para ir até aqui (back exige ordem)
-  const todasConcluidas = progresso.unidadesConcluidas >= unidades.length
+  const todasConcluidas = progresso.unidadeRetomada === null
   const atividadeObrigatoria = Boolean(atividade?.atividade.obrigatoria)
   const bloqueadoNaAtividade = naAtividade && atividadeObrigatoria && !respondida
+  const bloqueadoNaMidia = Boolean(unidadeAtual && (midia?.id !== unidadeAtual.id || !midia.pronta))
 
   async function concluirUnidadeAtual() {
-    if (!unidadeAtual) return
-    // Unidade nova: avisa o back (progresso é salvo lá). Já concluída: só navega.
-    if (indice >= progresso.unidadesConcluidas) {
-      const novo = await api<ProgressoDetalhe>(
-        `/me/micromodulos/${id}/unidades/${unidadeAtual.id}/concluir`,
-        { method: 'POST' },
-      )
-      setProgresso(novo)
-    }
+    if (!unidadeAtual) return progresso
+    // Repetir conclusão é idempotente no backend, inclusive após reordenação.
+    const novo = await api<ProgressoDetalhe>(
+      `/me/micromodulos/${id}/unidades/${unidadeAtual.id}/concluir`,
+      { method: 'POST' },
+    )
+    setProgresso(novo)
+    return novo
   }
 
   async function proximo() {
+    if (operacaoEmCurso.current || bloqueadoNaMidia || bloqueadoNaAtividade) return
+    operacaoEmCurso.current = true
     setErro(null)
     setOcupado(true)
     try {
-      await concluirUnidadeAtual()
+      const novo = await concluirUnidadeAtual()
+      const destino = indiceRetomada(unidades, novo, temAtividade)
+      if (destino === null) return // a próxima renderização mostra a inconsistência
       if (ultima) navigate(`/modulo/${id}/avaliacao`)
-      else setIndice(indice + 1)
+      else setIndice(indice < fronteira ? indice + 1 : destino)
     } catch (e) {
       setErro(e)
-      // Estado do back mudou (ex.: outra aba): recarrega para sincronizar.
-      if (e instanceof ApiError && e.status === 409) recarregar()
+      // A sincronização é explícita para não apagar resposta de atividade em erro.
     } finally {
       setOcupado(false)
+      operacaoEmCurso.current = false
     }
   }
 
   async function enviarAtividade(e: FormEvent) {
     e.preventDefault()
+    if (operacaoEmCurso.current) return
+    operacaoEmCurso.current = true
     setErro(null)
     setOcupado(true)
     try {
@@ -154,10 +144,12 @@ function Player({
       })
       setFeedback(r.feedbackGerado)
       setRespondida(true)
+      setProgresso(await api<ProgressoDetalhe>(`/me/micromodulos/${id}/progresso`))
     } catch (e2) {
       setErro(e2)
     } finally {
       setOcupado(false)
+      operacaoEmCurso.current = false
     }
   }
 
@@ -169,7 +161,7 @@ function Player({
     <section className="course-layout">
       <aside className="course-sidebar">
         <Link className="text-link" to="/painel">← Voltar à formação</Link>
-        <span className="eyebrow" style={{ marginTop: '1.5rem' }}>Micromódulo</span>
+        <span className="eyebrow">Micromódulo</span>
         <h2>{modulo.titulo}</h2>
         <ol className="slide-list">
           {Array.from({ length: total }, (_, i) => {
@@ -179,7 +171,7 @@ function Player({
                 <button
                   type="button"
                   aria-current={i === indice ? 'step' : undefined}
-                  disabled={!liberado}
+                  disabled={ocupado || !liberado}
                   onClick={() => setIndice(i)}
                 >
                   <span className="slide-step">{i + 1}</span>
@@ -202,8 +194,8 @@ function Player({
         </div>
 
         <div className="slide-stage">
-          <article className="slide">
-            {unidadeAtual && <ConteudoUnidade unidade={unidadeAtual} />}
+          <article className="slide" ref={conteudoRef} tabIndex={-1} aria-label={titulo(indice)}>
+            {unidadeAtual && <ConteudoUnidade key={unidadeAtual.id} unidade={unidadeAtual} onDisponibilidade={setMidia} />}
             {naAtividade && atividade && (
               <form onSubmit={enviarAtividade}>
                 <span className="slide-kicker">Atividade rápida</span>
@@ -213,6 +205,7 @@ function Player({
                   onChange={(e) => setTexto(e.target.value)}
                   maxLength={5000}
                   required
+                  disabled={ocupado}
                   aria-label="Sua resposta"
                 />
                 {feedback && <div className="feedback-box">{feedback}</div>}
@@ -225,12 +218,15 @@ function Player({
           </article>
         </div>
 
-        <Erro erro={erro} />
+        <div ref={erroRef} tabIndex={-1}>
+          <Erro erro={erro} />
+          {Boolean(erro) && <button className="btn btn-secondary" onClick={recarregar}>Sincronizar progresso</button>}
+        </div>
         <div className="course-controls">
           <button
             className="btn btn-secondary"
             type="button"
-            disabled={indice === 0}
+            disabled={ocupado || indice === 0}
             onClick={() => setIndice(indice - 1)}
           >
             ← Anterior
@@ -238,12 +234,13 @@ function Player({
           <button
             className="btn btn-primary"
             type="button"
-            disabled={ocupado || bloqueadoNaAtividade}
+            disabled={ocupado || bloqueadoNaAtividade || bloqueadoNaMidia}
             onClick={proximo}
           >
             {ultima ? 'Ir para avaliação' : 'Próximo'} <span aria-hidden="true">→</span>
           </button>
         </div>
+        {bloqueadoNaMidia && <p className="form-note course-media-note">O avanço será liberado quando o conteúdo estiver disponível.</p>}
       </div>
     </section>
   )

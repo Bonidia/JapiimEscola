@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Questao, Resposta } from '../lib/types'
 import { Erro } from './Feedback'
 
@@ -17,6 +17,11 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
   const [escolhas, setEscolhas] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<unknown>(null)
+  const envioEmCurso = useRef(false)
+  const enunciadoRef = useRef<HTMLHeadingElement>(null)
+  const erroRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { enunciadoRef.current?.focus() }, [indice])
+  useEffect(() => { if (erro) erroRef.current?.focus() }, [erro])
 
   const questao = questoes[indice]
   const progresso = ((indice + 1) / questoes.length) * 100
@@ -24,10 +29,20 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (envioEmCurso.current || !questao) return
+    const respondida = (q: Questao) => q.alternativas.some((a) => a.id === escolhas[q.id])
+    if (!respondida(questao)) return
     if (!ultima) {
       setIndice(indice + 1)
       return
     }
+    const pendente = questoes.findIndex((q) => !respondida(q))
+    if (pendente !== -1) {
+      setIndice(pendente)
+      return
+    }
+    // Ref muda imediatamente; estado React só aparece no próximo render.
+    envioEmCurso.current = true
     setEnviando(true)
     setErro(null)
     try {
@@ -36,13 +51,16 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
       )
     } catch (err) {
       setErro(err)
+      envioEmCurso.current = false
       setEnviando(false)
     }
   }
 
+  if (!questao) return <div className="card question-card" role="status">Nenhuma questão disponível.</div>
+
   return (
     <div className="quiz-layout">
-      <form className="card question-card" onSubmit={handleSubmit}>
+      <form className="card question-card" onSubmit={handleSubmit} aria-busy={enviando}>
         <div className="progress-header">
           <span>
             Questão {indice + 1} de {questoes.length}
@@ -52,8 +70,8 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
         <div className="progress-track" style={{ '--progress': `${progresso}%` } as React.CSSProperties}>
           <span></span>
         </div>
-        <h2>{questao.enunciado}</h2>
-        <div className="option-list">
+        <h2 ref={enunciadoRef} tabIndex={-1} id={`titulo-${questao.id}`}>{questao.enunciado}</h2>
+        <fieldset className="option-list question-options" aria-labelledby={`titulo-${questao.id}`} disabled={enviando}>
           {questao.alternativas.map((alt) => (
             <label className="option" key={alt.id}>
               <input
@@ -62,22 +80,24 @@ export default function QuestionFlow({ questoes, rotuloFinal, onEnviar, lateral,
                 checked={escolhas[questao.id] === alt.id}
                 onChange={() => setEscolhas({ ...escolhas, [questao.id]: alt.id })}
                 required
+                disabled={enviando}
               />
               <span>{alt.texto}</span>
             </label>
           ))}
-        </div>
-        <Erro erro={erro} />
+        </fieldset>
+        <div ref={erroRef} tabIndex={-1}><Erro erro={erro} /></div>
+        {enviando && <p role="status">Enviando respostas. Aguarde a confirmação.</p>}
         <div className="form-actions">
           {indice > 0 ? (
-            <button className="btn btn-secondary" type="button" onClick={() => setIndice(indice - 1)}>
+            <button className="btn btn-secondary" type="button" disabled={enviando} onClick={() => { if (!envioEmCurso.current) setIndice(indice - 1) }}>
               Voltar
             </button>
           ) : (
-            (voltar ?? <span />)
+            (enviando ? <span /> : voltar ?? <span />)
           )}
-          <button className="btn btn-primary" type="submit" disabled={enviando}>
-            {ultima ? rotuloFinal : 'Salvar e continuar'} <span aria-hidden="true">→</span>
+          <button className="btn btn-primary" type="submit" disabled={enviando || !escolhas[questao.id]}>
+            {enviando ? 'Enviando…' : ultima ? rotuloFinal : 'Salvar e continuar'} <span aria-hidden="true">→</span>
           </button>
         </div>
       </form>
