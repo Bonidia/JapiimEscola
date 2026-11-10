@@ -177,15 +177,36 @@ describe('Pausa e retomada da avaliação final (RF05/TL11)', () => {
     await post(`${base}/avaliacao/tentativa`, token)
 
     expect((await get(`${base}/avaliacao`, token)).body.podeEncerrar).toBe(false)
-    expect((await post(`${base}/certificado`, token)).status).toBe(409)
+    expect((await post(`${base}/certificado`, token, { encerrarAvaliacao: true })).status).toBe(409)
 
     await post(`${base}/avaliacao`, token, { respostas: certas })
-    expect((await post(`${base}/certificado`, token)).body.tipo).toBe('APROVACAO')
+    expect((await post(`${base}/certificado`, token, { encerrarAvaliacao: true })).body.tipo).toBe(
+      'APROVACAO',
+    )
+  })
+
+  it('a 3ª tentativa pausada e abandonada ainda pode ser retomada, enviada e encerrada', async () => {
+    await post(`${base}/avaliacao`, token, { respostas: erradas })
+    await post(`${base}/avaliacao`, token, { respostas: erradas })
+    await post(`${base}/avaliacao/tentativa`, token)
+    await post(`${base}/avaliacao/tentativa/pausa`, token)
+
+    const retomada = await post(`${base}/avaliacao/tentativa`, token)
+    expect(retomada.status).toBe(200)
+    expect(retomada.body).toMatchObject({ numeroTentativa: 3, pausada: false })
+
+    const envio = await post(`${base}/avaliacao`, token, { respostas: erradas })
+    expect(envio.status).toBe(201)
+    expect(envio.body.numeroTentativa).toBe(3)
+
+    const certificado = await post(`${base}/certificado`, token)
+    expect(certificado.status).toBe(201)
+    expect(certificado.body.tipo).toBe('PARTICIPACAO')
   })
 
   it('depois de encerrar, não inicia nova tentativa', async () => {
     await post(`${base}/avaliacao`, token, { respostas: erradas })
-    await post(`${base}/certificado`, token)
+    await post(`${base}/certificado`, token, { encerrarAvaliacao: true })
 
     expect((await post(`${base}/avaliacao/tentativa`, token)).status).toBe(409)
   })

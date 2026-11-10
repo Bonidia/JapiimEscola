@@ -61,14 +61,16 @@ function perfil({ identificadorPseudonimo, participante }: IdentidadeExportada) 
 const numero = (valor: Prisma.Decimal | null) => (valor === null ? null : Number(valor))
 const dataIso = (valor: Date | null) => (valor ? isoBrasilia(valor) : null)
 
-// As datas do filtro são dias inteiros no horário de Brasília: 'de' a partir de
-// 00:00 e 'ate' até o fim do dia.
+// Só tentativas concluídas: as em andamento têm respostas parciais e ainda
+// não têm nota. As datas do filtro são dias inteiros no horário de Brasília:
+// 'de' a partir de 00:00 e 'ate' até o fim do dia.
 function filtroTentativas({ micromoduloId, de, ate }: ExportacaoQuery): Prisma.TentativaWhereInput {
   const periodo: Prisma.DateTimeNullableFilter = {}
   if (de) periodo.gte = inicioDoDiaBrasilia(de)
   if (ate) periodo.lt = inicioDoDiaBrasilia(diaSeguinte(ate))
 
   return {
+    status: 'CONCLUIDA',
     ...(micromoduloId ? { avaliacao: { micromoduloId } } : {}),
     ...(de || ate ? { dataRealizacao: periodo } : {}),
   }
