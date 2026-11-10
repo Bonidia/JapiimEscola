@@ -33,6 +33,7 @@ async function tentativaConcluida(identidadeId: string, avaliacaoId: string) {
 // Aplicado uma única vez: se já realizado, devolve apenas a nota.
 export async function obterDiagnostico(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam o diagnóstico')
+  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_DIAGNOSTICO, SEM_AVALIACAO)
 
   const concluida = await tentativaConcluida(identidade.id, avaliacao.id)
@@ -81,6 +82,7 @@ export async function enviarDiagnostico(
   input: EnviarDiagnosticoInput,
 ) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam o diagnóstico')
+  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_DIAGNOSTICO, SEM_AVALIACAO)
 
   const concluida = await tentativaConcluida(identidade.id, avaliacao.id)
