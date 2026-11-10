@@ -1,7 +1,6 @@
 import { prisma } from '../lib/prisma.js'
 import { conflict } from '../errors/app-error.js'
-import { PerfilAcesso } from '../constants/perfilAcesso.js'
-import { garantirMicromoduloVisivel } from './editorial.service.js'
+import { exigirMicromoduloPublicado } from './editorial.service.js'
 import {
   exigirIdentidade,
   carregarAvaliacao,
@@ -68,7 +67,7 @@ async function verificarRequisitos(identidadeId: string, micromoduloId: string) 
 // estado da avaliação final e, se ainda houver tentativa disponível, as questões em ordem aleatória (sem gabarito).
 export async function obterAvaliacaoFinal(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam a avaliação final')
-  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
+  await exigirMicromoduloPublicado(micromoduloId)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_AVALIACAO_FINAL, SEM_AVALIACAO)
 
   const resumo = await resumirTentativas(identidade.id, avaliacao.id)
@@ -125,7 +124,7 @@ async function exigirPodeTentar(
 
 async function carregarParaTentativa(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam a avaliação final')
-  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
+  await exigirMicromoduloPublicado(micromoduloId)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_AVALIACAO_FINAL, SEM_AVALIACAO)
   return { identidadeId: identidade.id, avaliacaoId: avaliacao.id }
 }
@@ -164,7 +163,7 @@ export async function enviarAvaliacaoFinal(
   input: EnviarAvaliacaoFinalInput,
 ) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam a avaliação final')
-  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
+  await exigirMicromoduloPublicado(micromoduloId)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_AVALIACAO_FINAL, SEM_AVALIACAO)
 
   const antes = await exigirPodeTentar(usuarioId, identidade.id, avaliacao.id, micromoduloId)
