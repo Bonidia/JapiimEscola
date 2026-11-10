@@ -1,7 +1,6 @@
 import { prisma } from '../lib/prisma.js'
 import { conflict } from '../errors/app-error.js'
-import { PerfilAcesso } from '../constants/perfilAcesso.js'
-import { garantirMicromoduloVisivel } from './editorial.service.js'
+import { exigirMicromoduloPublicado } from './editorial.service.js'
 import {
   exigirIdentidade,
   carregarAvaliacao,
@@ -27,7 +26,7 @@ async function tentativaConcluida(identidadeId: string, avaliacaoId: string) {
 // Aplicado uma única vez: se já realizado, devolve apenas a nota.
 export async function obterDiagnostico(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam o diagnóstico')
-  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
+  await exigirMicromoduloPublicado(micromoduloId)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_DIAGNOSTICO, SEM_AVALIACAO)
 
   const concluida = await tentativaConcluida(identidade.id, avaliacao.id)
@@ -43,7 +42,7 @@ export async function enviarDiagnostico(
   input: EnviarDiagnosticoInput,
 ) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam o diagnóstico')
-  await garantirMicromoduloVisivel(micromoduloId, PerfilAcesso.PARTICIPANTE)
+  await exigirMicromoduloPublicado(micromoduloId)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_DIAGNOSTICO, SEM_AVALIACAO)
 
   const concluida = await tentativaConcluida(identidade.id, avaliacao.id)
