@@ -8,7 +8,9 @@ let certa: { questaoId: string; alternativaId: string }[]
 let errada: { questaoId: string; alternativaId: string }[]
 
 const avaliacao = (respostas: typeof certa) => post(`${base}/avaliacao`, token, { respostas })
-const emitir = () => post(`${base}/certificado`, token)
+const emitir = (corpo: unknown = { encerrarAvaliacao: true }) =>
+  post(`${base}/certificado`, token, corpo)
+const emitirSemCorpo = () => post(`${base}/certificado`, token)
 
 // Participante com diagnóstico feito e conteúdo concluído, pronto para a avaliação final.
 beforeEach(async () => {
@@ -82,6 +84,23 @@ describe('Encerrar a avaliação final com o melhor resultado (RF05/RF07)', () =
 
     expect(emissao.status).toBe(201)
     expect(emissao.body.tipo).toBe('PARTICIPACAO')
+  })
+
+  it('com tentativas restantes, só encerra com confirmação explícita', async () => {
+    await avaliacao(certa)
+
+    expect((await emitirSemCorpo()).status).toBe(409)
+    expect((await emitir({ encerrarAvaliacao: false })).status).toBe(409)
+    expect(await prisma.certificado.count()).toBe(0)
+    expect((await avaliacao(errada)).status).toBeLessThan(300)
+  })
+
+  it('ao fim das tentativas, emite sem confirmação', async () => {
+    await avaliacao(errada)
+    await avaliacao(errada)
+    await avaliacao(errada)
+
+    expect((await emitirSemCorpo()).status).toBe(201)
   })
 
   it('depois de atingir 60%, ainda pode tentar melhorar a nota', async () => {
