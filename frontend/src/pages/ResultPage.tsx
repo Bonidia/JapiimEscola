@@ -27,7 +27,11 @@ function ResultPage() {
   async function emitir() {
     setErroCert(null)
     try {
-      await api(`/micromodulos/${id}/certificado`, { method: 'POST' })
+      // Com tentativas restantes, emitir encerra a avaliação (o back exige a confirmação).
+      await api(`/micromodulos/${id}/certificado`, {
+        method: 'POST',
+        body: { encerrarAvaliacao: true },
+      })
       toast('Certificado disponível.')
       navigate(`/certificados?micromodulo=${id}`)
     } catch (e) {
@@ -68,7 +72,7 @@ function ResultPage() {
           <div className="button-row" style={{ marginTop: '1.5rem' }}>
             {podeEmitir && (
               <button className="btn btn-primary" type="button" onClick={emitir}>
-                Ver certificado
+                {data.tentativasRestantes > 0 ? 'Encerrar avaliação e ver certificado' : 'Ver certificado'}
               </button>
             )}
             {!data.aprovado && data.podeTentar && (
