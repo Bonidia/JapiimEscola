@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma.js'
-import { conflict, notFound } from '../errors/app-error.js'
+import { badRequest, conflict, notFound } from '../errors/app-error.js'
 import { EstadoEditorial } from '../constants/estadoEditorial.js'
 import type { QuestaoInput } from '../schemas/questao.schemas.js'
 
@@ -13,6 +13,7 @@ const camposQuestao = {
   id: true,
   micromoduloId: true,
   enunciado: true,
+  unidadeConteudoId: true,
   alternativas: {
     orderBy: { id: 'asc' },
     select: { id: true, texto: true, isCorreta: true },
@@ -31,6 +32,18 @@ function formatarQuestao<T extends QuestaoComContagem>({ _count, ...questao }: T
 async function garantirMicromodulo(id: string) {
   const micromodulo = await prisma.micromodulo.findUnique({ where: { id }, select: { id: true } })
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
+}
+
+// RF18 — a unidade avaliada pela questão precisa ser do mesmo micromódulo.
+async function garantirUnidadeDoMicromodulo(micromoduloId: string, unidadeId?: string | null) {
+  if (!unidadeId) return
+  const unidade = await prisma.unidadeConteudo.findFirst({
+    where: { id: unidadeId, micromoduloId },
+    select: { id: true },
+  })
+  if (!unidade) {
+    throw badRequest('A unidade de conteúdo informada não pertence a este micromódulo.')
+  }
 }
 
 // RF03/RF05 — banco de questões do micromódulo, com o gabarito.
@@ -61,6 +74,7 @@ export async function buscarQuestao(micromoduloId: string, questaoId: string) {
 // etapa própria de cadastro.
 export async function criarQuestao(micromoduloId: string, input: QuestaoInput) {
   await garantirMicromodulo(micromoduloId)
+  await garantirUnidadeDoMicromodulo(micromoduloId, input.unidadeConteudoId)
 
   const questao = await prisma.$transaction(async (tx) => {
     await tx.avaliacao.createMany({
@@ -75,6 +89,7 @@ export async function criarQuestao(micromoduloId: string, input: QuestaoInput) {
       data: {
         micromoduloId,
         enunciado: input.enunciado,
+        unidadeConteudoId: input.unidadeConteudoId ?? null,
         alternativas: { create: input.alternativas },
       },
       select: camposQuestao,
@@ -100,13 +115,18 @@ export async function atualizarQuestao(
   input: QuestaoInput,
 ) {
   await garantirSemRespostas(micromoduloId, questaoId, 'alterada')
+  await garantirUnidadeDoMicromodulo(micromoduloId, input.unidadeConteudoId)
 
   try {
     await prisma.$transaction(async (tx) => {
       await tx.alternativa.deleteMany({ where: { questaoId } })
       await tx.questao.update({
         where: { id: questaoId },
-        data: { enunciado: input.enunciado, alternativas: { create: input.alternativas } },
+        data: {
+          enunciado: input.enunciado,
+          unidadeConteudoId: input.unidadeConteudoId ?? null,
+          alternativas: { create: input.alternativas },
+        },
       })
     })
   } catch (error) {
