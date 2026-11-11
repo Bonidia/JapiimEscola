@@ -31,6 +31,8 @@ model Usuario {
   participante       Participante?
   autorias           AutorMicromodulo[]
   historicoEditorial HistoricoEditorial[]
+  registrosAcesso    RegistroAcesso[]   @relation("RegistroAcessoUsuario")
+  registrosComoAlvo  RegistroAcesso[]   @relation("RegistroAcessoAlvo")
 
   @@map("usuarios")
 }
@@ -162,6 +164,25 @@ model HistoricoEditorial {
 
   @@index([micromoduloId, registradoEm])
   @@map("historico_editorial")
+}
+
+/// Seção 2.3 — acessos sensíveis da operação (exportação de dados de pesquisa e
+/// gestão de contas): quem fez, sobre qual conta e quando. O registro permanece
+/// mesmo se as contas envolvidas forem excluídas.
+model RegistroAcesso {
+  id            String   @id @default(uuid()) @db.Uuid
+  usuarioId     String?  @map("usuario_id") @db.Uuid
+  usuarioAlvoId String?  @map("usuario_alvo_id") @db.Uuid
+  /// EXPORTACAO_DADOS, ALTERACAO_PERFIL, ALTERACAO_SITUACAO ou CONVITE_USUARIO.
+  acao          String   @db.VarChar(50)
+  detalhe       String?  @db.Text
+  registradoEm  DateTime @default(now()) @map("registrado_em") @db.Timestamp(6)
+
+  usuario     Usuario? @relation("RegistroAcessoUsuario", fields: [usuarioId], references: [id], onDelete: SetNull)
+  usuarioAlvo Usuario? @relation("RegistroAcessoAlvo", fields: [usuarioAlvoId], references: [id], onDelete: SetNull)
+
+  @@index([registradoEm])
+  @@map("registros_acesso")
 }
 
 /// Unidades de conteúdo de um micromódulo.

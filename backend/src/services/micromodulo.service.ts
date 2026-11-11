@@ -19,17 +19,27 @@ function temCodigoPrisma(error: unknown, codigo: string) {
 
 // RF04/RF10 — catálogo de micromódulos, com o total de unidades de conteúdo e de
 // formações em que cada um é usado. RF22 — participantes veem só os publicados.
+// TL16 — autores e administradores também recebem os autores de cada um.
 export async function listarMicromodulos(perfilAcesso: string) {
+  const comAutores = podeVerNaoPublicados(perfilAcesso)
+
   const micromodulos = await prisma.micromodulo.findMany({
     where: filtroVisibilidade(perfilAcesso),
     orderBy: { titulo: 'asc' },
-    include: { _count: { select: { unidadesConteudo: true, formacoes: true } } },
+    include: {
+      _count: { select: { unidadesConteudo: true, formacoes: true } },
+      autores: {
+        orderBy: { usuario: { nomeCompleto: 'asc' } },
+        select: { usuario: { select: { id: true, nomeCompleto: true } } },
+      },
+    },
   })
 
-  return micromodulos.map(({ _count, ...micromodulo }) => ({
+  return micromodulos.map(({ _count, autores, ...micromodulo }) => ({
     ...micromodulo,
     totalUnidades: _count.unidadesConteudo,
     totalFormacoes: _count.formacoes,
+    ...(comAutores ? { autores: autores.map(({ usuario }) => usuario) } : {}),
   }))
 }
 
