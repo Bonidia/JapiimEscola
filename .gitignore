@@ -38,3 +38,6 @@ Thumbs.db
 
 # Generated Prisma Client
 backend/src/generated/prisma/
+
+# Cenário gerado pelo teste de carga (RNF07)
+backend/carga/.cenario.json
