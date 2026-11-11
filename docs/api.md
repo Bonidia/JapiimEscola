@@ -273,6 +273,37 @@ Dados sensíveis (hash de senha, CPF, telefone) nunca são devolvidos.
 
 ---
 
+## Certificados (administração)
+
+Rota em `/admin/certificados`. **Somente ADMIN (RF19).**
+
+| Método e rota | Descrição |
+|---|---|
+| `GET /` | Lista paginada dos certificados emitidos, do mais recente ao mais antigo |
+
+**Listar** — query: `micromoduloId`, `tipo` (`APROVACAO` ou `PARTICIPACAO`), `busca` (nome do participante ou código de validação), `pagina` (padrão 1) e `porPagina` (1 a 100, padrão 20).
+
+```json
+{
+  "itens": [
+    {
+      "codigoValidacao": "JAP-…",
+      "tipo": "APROVACAO",
+      "dataEmissao": "…",
+      "micromodulo": { "id": "…", "titulo": "…", "cargaHorariaMinutos": 15 },
+      "participante": { "id": "…", "nomeCompleto": "…", "email": "…" }
+    }
+  ],
+  "total": 1,
+  "pagina": 1,
+  "porPagina": 20
+}
+```
+
+O CPF não aparece na listagem. Ele está só no certificado do próprio participante (`GET /micromodulos/:id/certificado`), junto com o nome, a carga horária (duração estimada do micromódulo, em minutos) e a data de conclusão, que é a data de emissão. A validação pública (`GET /certificados/validar/:codigo`) mostra nome, micromódulo, carga horária, tipo e data, sem o CPF. O selo institucional é fixo e faz parte do modelo visual do certificado.
+
+---
+
 ## Exportação de dados de pesquisa
 
 `GET /admin/exportacoes/:conjunto` — **somente ADMIN**. Devolve um arquivo para download.

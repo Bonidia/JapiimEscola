@@ -55,6 +55,35 @@ textarea { width: 100%; min-height: 8rem; }
 }
 
 /* "Baixar certificado" = imprimir / salvar em PDF só o certificado */
+/* RF19 — rodapé do certificado: selo institucional fixo, QR code e identificador. */
+.certificate-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem 2.5rem;
+  margin-top: 1.5rem;
+}
+.certificate-footer > div { display: flex; flex-direction: column; align-items: center; }
+.certificate-footer .qr-image { margin-top: 0; }
+.seal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 132px;
+  padding: 0.8rem;
+  border: 4px double var(--primary-dark);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--navy);
+  text-align: center;
+}
+.seal img { width: 44px; height: auto; }
+.seal-title { margin-top: 0.3rem; font-size: 0.72rem; font-weight: 900; line-height: 1.1; }
+.seal-subtitle { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; }
+
 @media print {
   body * { visibility: hidden; }
   .certificate-preview, .certificate-preview * { visibility: visible; }
