@@ -299,9 +299,24 @@ model Tentativa {
   identidade IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
   avaliacao  Avaliacao              @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
   respostas  Resposta[]
+  eventos    EventoTentativa[]
 
   @@unique([identidadeLongitudinalId, avaliacaoId, numeroTentativa])
   @@map("tentativas")
+}
+
+/// Eventos de uma tentativa, base dos horários e tempos de realização (RF18).
+model EventoTentativa {
+  id          String   @id @default(uuid()) @db.Uuid
+  tentativaId String   @map("tentativa_id") @db.Uuid
+  /// Tipo do evento: INICIO, PAUSA, RETOMADA ou CONCLUSAO.
+  tipo        String   @db.VarChar(50)
+  dataHora    DateTime @default(now()) @map("data_hora") @db.Timestamp(6)
+
+  tentativa Tentativa @relation(fields: [tentativaId], references: [id], onDelete: Cascade)
+
+  @@index([tentativaId, dataHora])
+  @@map("eventos_tentativa")
 }
 
 /// Respostas dadas às questões em cada tentativa.
