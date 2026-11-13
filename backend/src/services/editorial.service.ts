@@ -86,12 +86,15 @@ export async function garantirPodeEditarMicromodulo(
 }
 
 // RF22 — rascunho, revisão e publicação. Publicar exige ao menos uma unidade de
-// conteúdo. Como só micromódulos publicados entram em formações, um micromódulo
+// conteúdo e uma questão, sem a qual não há diagnóstico nem avaliação final (RF03/RF05). Como só micromódulos publicados entram em formações, um micromódulo
 // associado a alguma formação não pode sair de publicação.
 export async function alterarEstadoMicromodulo(id: string, novoEstado: string, usuarioId: string) {
   const micromodulo = await prisma.micromodulo.findUnique({
     where: { id },
-    select: { status: true, _count: { select: { unidadesConteudo: true, formacoes: true } } },
+    select: {
+      status: true,
+      _count: { select: { unidadesConteudo: true, formacoes: true, questoes: true } },
+    },
   })
 
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
@@ -103,6 +106,10 @@ export async function alterarEstadoMicromodulo(id: string, novoEstado: string, u
 
   if (novoEstado === EstadoEditorial.PUBLICADO && micromodulo._count.unidadesConteudo === 0) {
     throw conflict('Adicione ao menos uma unidade de conteúdo antes de publicar o micromódulo.')
+  }
+
+  if (novoEstado === EstadoEditorial.PUBLICADO && micromodulo._count.questoes === 0) {
+    throw conflict('Adicione ao menos uma questão antes de publicar o micromódulo.')
   }
 
   if (estadoAnterior === EstadoEditorial.PUBLICADO && micromodulo._count.formacoes > 0) {
