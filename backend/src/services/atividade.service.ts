@@ -4,7 +4,7 @@ import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.servic
 import { diagnosticoPendente } from './avaliacoes.shared.js'
 import { atualizarProgresso, calcularProgresso } from './progresso.service.js'
 import { conflict, forbidden, notFound } from '../errors/app-error.js'
-import type { ResponderAtividadeInput } from '../schemas/atividade.schemas.js'
+import type { ResponderAtividadeInput, SalvarAtividadeInput } from '../schemas/atividade.schemas.js'
 
 // Garante que quem acessa é participante (tem identidade longitudinal).
 async function exigirIdentidade(usuarioId: string) {
@@ -13,7 +13,7 @@ async function exigirIdentidade(usuarioId: string) {
   return identidade
 }
 
-// Carrega a atividade do micromódulo (0 ou 1). 
+// Carrega a atividade do micromódulo (0 ou 1).
 // 404 se o micromódulo não existir ou não tiver atividade.
 async function carregarAtividade(micromoduloId: string) {
   const micromodulo = await prisma.micromodulo.findUnique({
@@ -121,4 +121,76 @@ export async function responderAtividade(
   await atualizarProgresso(identidade.id, micromoduloId)
 
   return { feedbackGerado, dataResposta, atualizado: Boolean(jaRespondida) }
+}
+
+const camposEdicao = {
+  id: true,
+  micromoduloId: true,
+  enunciado: true,
+  obrigatoria: true,
+  _count: { select: { respostas: true } },
+} as const
+
+async function buscarParaEdicao(micromoduloId: string) {
+  return prisma.atividade.findUnique({ where: { micromoduloId }, select: camposEdicao })
+}
+
+function formatarEdicao({
+  _count,
+  ...atividade
+}: NonNullable<Awaited<ReturnType<typeof buscarParaEdicao>>>) {
+  return { ...atividade, possuiRespostas: _count.respostas > 0 }
+}
+
+// RF15 — atividade na visão de autores e administradores.
+export async function obterAtividadeParaEdicao(micromoduloId: string) {
+  await carregarAtividade(micromoduloId)
+  return formatarEdicao((await buscarParaEdicao(micromoduloId))!)
+}
+
+// RF15 — cria ou altera a atividade (zero ou uma por micromódulo). As respostas são
+// dados de pesquisa, por isso uma atividade já respondida não muda. Com participantes
+// em andamento, uma atividade nova mudaria a condição de conclusão no meio do percurso.
+export async function salvarAtividade(micromoduloId: string, input: SalvarAtividadeInput) {
+  const existente = await buscarParaEdicao(micromoduloId)
+
+  if (existente && existente._count.respostas > 0) {
+    throw conflict('A atividade já foi respondida por participantes e não pode ser alterada.')
+  }
+
+  if (!existente) {
+    const emAndamento = await prisma.progressoUsuario.count({ where: { micromoduloId } })
+    if (emAndamento > 0) {
+      throw conflict(
+        'O micromódulo já tem participantes em andamento e não pode receber uma atividade.',
+      )
+    }
+  }
+
+  try {
+    const salva = await prisma.atividade.upsert({
+      where: { micromoduloId },
+      create: { micromoduloId, enunciado: input.enunciado },
+      update: { enunciado: input.enunciado },
+      select: camposEdicao,
+    })
+    return { criada: !existente, atividade: formatarEdicao(salva) }
+  } catch (error) {
+    if (temCodigoPrisma(error, 'P2002')) {
+      throw conflict('O micromódulo já possui uma atividade.')
+    }
+    throw error
+  }
+}
+
+// O cascade do banco apagaria as respostas dos participantes, por isso a exclusão é
+// recusada quando elas existem.
+export async function removerAtividade(micromoduloId: string) {
+  const atividade = await carregarAtividade(micromoduloId)
+  const respostas = await prisma.respostaAtividade.count({ where: { atividadeId: atividade.id } })
+  if (respostas > 0) {
+    throw conflict('A atividade já foi respondida por participantes e não pode ser excluída.')
+  }
+
+  await prisma.atividade.delete({ where: { id: atividade.id } })
 }

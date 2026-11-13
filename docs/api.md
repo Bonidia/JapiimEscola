@@ -134,7 +134,7 @@ Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICAD
 
 **Mudar estado (RF22)** — `{ "status": "EM_REVISAO" }`. Qualquer transição entre os três estados é permitida.
 - 400: o micromódulo já está nesse estado.
-- 409: publicar sem nenhuma unidade de conteúdo.
+- 409: publicar sem nenhuma unidade de conteúdo ou sem nenhuma questão.
 - 409: tirar de publicação um micromódulo associado a formações.
 
 **Histórico (RF22)** — do mais recente para o mais antigo:
@@ -220,6 +220,26 @@ Rotas em `/micromodulos/:micromoduloId/questoes`. **Somente AUTOR e ADMIN**, inc
 
 - De 2 a 6 alternativas, sem textos repetidos, e **exatamente uma** correta.
 - A resposta inclui `possuiRespostas`. Questões já respondidas por participantes não podem ser alteradas nem excluídas (409), porque as respostas são dados de pesquisa.
+- O diagnóstico e a avaliação final do micromódulo são criados com a primeira questão e usam o mesmo banco. Sem questões em um rascunho, eles deixam de existir. Um micromódulo publicado precisa manter ao menos uma questão (409).
+
+---
+
+## Atividade de aprendizagem
+
+Rotas em `/micromodulos/:micromoduloId/atividade`. Cada micromódulo tem zero ou uma atividade e, quando existe, ela é obrigatória para a conclusão.
+
+| Método e rota | Perfis | Descrição |
+|---|---|---|
+| `GET /` | todos | Para o participante, a atividade da jornada. Para autor e administrador, os dados de edição |
+| `PUT /` | autores do micromódulo, ADMIN | Cria (201) ou altera (200) a atividade |
+| `DELETE /` | autores do micromódulo, ADMIN | Exclui → 204 |
+| `POST /respostas` | PARTICIPANTE | Registra a resposta e devolve o feedback |
+
+**Criar / alterar** — `{ "enunciado": "Escreva um prompt para…" }`, com 1 a 5000 caracteres.
+
+- A visão de edição traz `id`, `micromoduloId`, `enunciado`, `obrigatoria` e `possuiRespostas`.
+- 404: o micromódulo não tem atividade (`GET` e `DELETE`).
+- 409: alterar ou excluir uma atividade já respondida, ou criar uma atividade em micromódulo com participantes em andamento.
 
 ---
 

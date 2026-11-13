@@ -118,8 +118,8 @@ describe('Banco de questões (RF03/RF05)', () => {
     const identidade = await prisma.identidadeLongitudinal.create({
       data: { participanteUsuarioId: participante.id, identificadorPseudonimo: 'P-1' },
     })
-    const avaliacao = await prisma.avaliacao.create({
-      data: { micromoduloId: micro.id, tipo: 'DIAGNOSTICO' },
+    const avaliacao = await prisma.avaliacao.findUniqueOrThrow({
+      where: { micromoduloId_tipo: { micromoduloId: micro.id, tipo: 'DIAGNOSTICO' } },
     })
     const tentativa = await prisma.tentativa.create({
       data: {
