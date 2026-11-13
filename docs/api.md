@@ -211,6 +211,7 @@ Rotas em `/micromodulos/:micromoduloId/questoes`. **Somente AUTOR e ADMIN**, inc
 ```json
 {
   "enunciado": "O que é um prompt?",
+  "unidadeConteudoId": "…",
   "alternativas": [
     { "texto": "A instrução dada ao modelo", "isCorreta": true },
     { "texto": "Um tipo de vírus", "isCorreta": false }
@@ -219,6 +220,7 @@ Rotas em `/micromodulos/:micromoduloId/questoes`. **Somente AUTOR e ADMIN**, inc
 ```
 
 - De 2 a 6 alternativas, sem textos repetidos, e **exatamente uma** correta.
+- `unidadeConteudoId` (opcional) liga a questão à unidade de conteúdo que ela avalia, base dos acertos por conteúdo **(RF18)**. A unidade precisa ser do mesmo micromódulo (400). Se a unidade for excluída, a questão fica sem unidade.
 - A resposta inclui `possuiRespostas`. Questões já respondidas por participantes não podem ser alteradas nem excluídas (409), porque as respostas são dados de pesquisa.
 - O diagnóstico e a avaliação final do micromódulo são criados com a primeira questão e usam o mesmo banco. Sem questões em um rascunho, eles deixam de existir. Um micromódulo publicado precisa manter ao menos uma questão (409).
 
@@ -313,5 +315,6 @@ Query:
 
 - O participante aparece só pelo **pseudônimo**, junto com dados de perfil não identificáveis (categoria, estado, município, rede, nível e tempo de experiência, perfil da comunidade). Nome, e-mail, CPF, telefone, instituição e textos livres nunca são exportados.
 - As datas saem em ISO 8601 no fuso de Brasília (`-03:00`).
+- Em `respostas`, `unidade_conteudo_id` e `unidade_ordem` indicam a unidade de conteúdo avaliada pela questão, para calcular acertos por conteúdo **(RF18)**. Ficam vazias quando a questão não está ligada a uma unidade.
 - O CSV usa UTF-8 com BOM, para abrir corretamente no Excel.
 - A resposta usa `Cache-Control: no-store`.

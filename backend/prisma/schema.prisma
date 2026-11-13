@@ -177,6 +177,7 @@ model UnidadeConteudo {
   micromodulo       Micromodulo        @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
   progressosRetomada ProgressoUsuario[] @relation("UnidadeRetomada")
   conclusoes         UnidadeConcluida[]
+  questoes           Questao[]
 
   @@unique([micromoduloId, ordem])
   @@map("unidades_conteudo")
@@ -259,14 +260,18 @@ model Avaliacao {
 
 /// Questões compartilhadas pelo diagnóstico e pela avaliação final do micromódulo.
 model Questao {
-  id            String @id @default(uuid()) @db.Uuid
-  micromoduloId String @map("micromodulo_id") @db.Uuid
-  enunciado     String @db.Text
+  id                String  @id @default(uuid()) @db.Uuid
+  micromoduloId     String  @map("micromodulo_id") @db.Uuid
+  enunciado         String  @db.Text
+  /// Unidade de conteúdo avaliada pela questão (opcional), base dos acertos por conteúdo (RF18).
+  unidadeConteudoId String? @map("unidade_conteudo_id") @db.Uuid
 
-  micromodulo  Micromodulo  @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
-  alternativas Alternativa[]
-  respostas    Resposta[]
+  micromodulo     Micromodulo      @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  unidadeConteudo UnidadeConteudo? @relation(fields: [unidadeConteudoId], references: [id], onDelete: SetNull)
+  alternativas    Alternativa[]
+  respostas       Resposta[]
 
+  @@index([unidadeConteudoId])
   @@map("questoes")
 }
 

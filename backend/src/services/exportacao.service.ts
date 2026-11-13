@@ -85,6 +85,7 @@ export async function exportarRespostas(filtros: ExportacaoQuery): Promise<Conju
       questaoId: true,
       alternativaId: true,
       alternativa: { select: { isCorreta: true } },
+      questao: { select: { unidadeConteudo: { select: { id: true, ordem: true } } } },
       tentativa: {
         select: {
           numeroTentativa: true,
@@ -107,6 +108,8 @@ export async function exportarRespostas(filtros: ExportacaoQuery): Promise<Conju
       'status_tentativa',
       'data_realizacao',
       'questao_id',
+      'unidade_conteudo_id',
+      'unidade_ordem',
       'alternativa_id',
       'acertou',
     ],
@@ -119,6 +122,8 @@ export async function exportarRespostas(filtros: ExportacaoQuery): Promise<Conju
       status_tentativa: tentativa.status,
       data_realizacao: dataIso(tentativa.dataRealizacao),
       questao_id: resposta.questaoId,
+      unidade_conteudo_id: resposta.questao.unidadeConteudo?.id ?? null,
+      unidade_ordem: resposta.questao.unidadeConteudo?.ordem ?? null,
       alternativa_id: resposta.alternativaId,
       acertou: resposta.alternativa.isCorreta,
     })),
