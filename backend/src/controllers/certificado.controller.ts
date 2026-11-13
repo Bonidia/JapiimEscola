@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import {
   certificadoParamSchema,
+  emitirCertificadoSchema,
   validarCertificadoParamSchema,
 } from '../schemas/certificado.schemas.js'
 import {
@@ -17,7 +18,12 @@ export async function getCertificado(request: Request, response: Response) {
 
 export async function postCertificado(request: Request, response: Response) {
   const { micromoduloId } = certificadoParamSchema.parse(request.params)
-  const { novo, certificado } = await emitirCertificado(request.user!.id, micromoduloId)
+  const corpo = emitirCertificadoSchema.parse(request.body)
+  const { novo, certificado } = await emitirCertificado(
+    request.user!.id,
+    micromoduloId,
+    corpo?.encerrarAvaliacao ?? false,
+  )
   response.status(novo ? 201 : 200).json(certificado)
 }
 
