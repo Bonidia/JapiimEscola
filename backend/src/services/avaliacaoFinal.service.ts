@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js'
 import { conflict } from '../errors/app-error.js'
+import { exigirMicromoduloPublicado } from './editorial.service.js'
 import {
   exigirIdentidade,
   carregarAvaliacao,
@@ -49,6 +50,7 @@ async function verificarRequisitos(identidadeId: string, micromoduloId: string) 
 // estado da avaliação final e, se ainda houver tentativa disponível, as questões em ordem aleatória (sem gabarito).
 export async function obterAvaliacaoFinal(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam a avaliação final')
+  await exigirMicromoduloPublicado(micromoduloId)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_AVALIACAO_FINAL, SEM_AVALIACAO)
 
   const resumo = await resumirTentativas(identidade.id, avaliacao.id)
@@ -72,6 +74,7 @@ export async function enviarAvaliacaoFinal(
   input: EnviarAvaliacaoFinalInput,
 ) {
   const identidade = await exigirIdentidade(usuarioId, 'realizam a avaliação final')
+  await exigirMicromoduloPublicado(micromoduloId)
   const { avaliacao } = await carregarAvaliacao(micromoduloId, TIPO_AVALIACAO_FINAL, SEM_AVALIACAO)
 
   const requisitos = await verificarRequisitos(identidade.id, micromoduloId)
