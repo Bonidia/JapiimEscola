@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { del, get, patch, post, put } from './helpers/api.js'
-import { criarAutor, criarParticipante } from './helpers/banco.js'
+import { criarAutor, criarParticipante, criarQuestaoNoBanco } from './helpers/banco.js'
 
 async function cenario() {
   const autor = await criarAutor()
@@ -113,6 +113,7 @@ describe('Unidades de conteúdo (RF04/RF12)', () => {
     const { autor, micro, rota } = await cenario()
     const participante = await criarParticipante()
     await post(rota, autor.token, { tipoConteudo: 'TEXTO', conteudoTexto: 'A' })
+    await criarQuestaoNoBanco(micro.id)
     await patch(`/micromodulos/${micro.id}/status`, autor.token, { status: 'PUBLICADO' })
 
     expect((await get(rota, participante.token)).body).toHaveLength(1)

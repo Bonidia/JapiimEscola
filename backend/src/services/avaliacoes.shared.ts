@@ -7,7 +7,7 @@ import { badRequest, conflict, forbidden, notFound } from '../errors/app-error.j
 
 type RespostaEnviada = { questaoId: string; alternativaId: string }
 
-function temCodigoPrisma(error: unknown, codigo: string) {
+export function temCodigoPrisma(error: unknown, codigo: string) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === codigo
 }
 
@@ -67,17 +67,9 @@ export async function carregarGabarito(micromoduloId: string) {
 
 type QuestaoGabarito = Awaited<ReturnType<typeof carregarGabarito>>[number]
 
-// Valida que as respostas cobrem todas as questões e que cada alternativa pertence à sua questão; devolve acertos, total e a nota (0–100).
-export function corrigir(respostas: RespostaEnviada[], gabarito: QuestaoGabarito[]) {
-  if (gabarito.length === 0) {
-    throw badRequest('O micromódulo não possui questões cadastradas.')
-  }
-
+// Valida que cada alternativa pertence à sua questão e que a questão é do micromódulo.
+export function validarRespostas(respostas: RespostaEnviada[], gabarito: QuestaoGabarito[]) {
   const porId = new Map(gabarito.map((questao) => [questao.id, questao]))
-
-  if (respostas.length !== gabarito.length) {
-    throw badRequest('Responda todas as questões.')
-  }
 
   for (const resposta of respostas) {
     const questao = porId.get(resposta.questaoId)
@@ -86,6 +78,21 @@ export function corrigir(respostas: RespostaEnviada[], gabarito: QuestaoGabarito
       throw badRequest('A alternativa escolhida não pertence à questão respondida.')
     }
   }
+}
+
+// Valida que as respostas cobrem todas as questões; devolve acertos, total e a nota (0–100).
+export function corrigir(respostas: RespostaEnviada[], gabarito: QuestaoGabarito[]) {
+  if (gabarito.length === 0) {
+    throw badRequest('O micromódulo não possui questões cadastradas.')
+  }
+
+  if (respostas.length !== gabarito.length) {
+    throw badRequest('Responda todas as questões.')
+  }
+
+  validarRespostas(respostas, gabarito)
+
+  const porId = new Map(gabarito.map((questao) => [questao.id, questao]))
 
   const acertos = respostas.reduce((total, resposta) => {
     const questao = porId.get(resposta.questaoId)!
@@ -115,9 +122,10 @@ export async function diagnosticoPendente(identidadeId: string, micromoduloId: s
   return concluida === null
 }
 
-// Persiste uma tentativa concluída com suas respostas. Dois envios simultâneos
-// calculam o mesmo número de tentativa; o segundo viola a restrição única do
-// banco e vira 409 com a mensagem informada.
+// Persiste uma tentativa concluída com suas respostas: conclui a tentativa em
+// andamento, se houver, ou cria uma já concluída (sem evento de início, o tempo
+// fica desconhecido). Dois envios simultâneos calculam o mesmo número de
+// tentativa ou concluem a mesma; o segundo vira 409 com a mensagem informada.
 export async function registrarTentativa(params: {
   identidadeId: string
   avaliacaoId: string
@@ -128,15 +136,46 @@ export async function registrarTentativa(params: {
 }) {
   try {
     await prisma.$transaction(async (tx) => {
-      const tentativa = await tx.tentativa.create({
-        data: {
+      const emAndamento = await tx.tentativa.findFirst({
+        where: {
           identidadeLongitudinalId: params.identidadeId,
           avaliacaoId: params.avaliacaoId,
-          numeroTentativa: params.numeroTentativa,
-          status: 'CONCLUIDA',
-          nota: params.nota,
-          dataRealizacao: new Date(),
+          status: 'EM_ANDAMENTO',
         },
+        select: {
+          id: true,
+          eventos: { orderBy: { dataHora: 'desc' }, take: 1, select: { tipo: true } },
+        },
+      })
+      if (emAndamento?.eventos[0]?.tipo === 'PAUSA') {
+        throw conflict('Retome a tentativa antes de enviar as respostas.')
+      }
+
+      const dataRealizacao = new Date()
+      const conclusao = { status: 'CONCLUIDA', nota: params.nota, dataRealizacao }
+      let tentativa: { id: string }
+
+      if (emAndamento) {
+        const { count } = await tx.tentativa.updateMany({
+          where: { id: emAndamento.id, status: 'EM_ANDAMENTO' },
+          data: conclusao,
+        })
+        if (count === 0) throw conflict(params.mensagemConflito)
+        await tx.resposta.deleteMany({ where: { tentativaId: emAndamento.id } })
+        tentativa = emAndamento
+      } else {
+        tentativa = await tx.tentativa.create({
+          data: {
+            identidadeLongitudinalId: params.identidadeId,
+            avaliacaoId: params.avaliacaoId,
+            numeroTentativa: params.numeroTentativa,
+            ...conclusao,
+          },
+        })
+      }
+
+      await tx.eventoTentativa.create({
+        data: { tentativaId: tentativa.id, tipo: 'CONCLUSAO', dataHora: dataRealizacao },
       })
 
       await tx.resposta.createMany({

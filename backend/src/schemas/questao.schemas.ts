@@ -20,6 +20,8 @@ const alternativaSchema = z.object({
 // completo de alternativas, para nunca existir questão sem gabarito.
 export const questaoSchema = z.object({
   enunciado: z.string().trim().min(1),
+  // RF18 — unidade de conteúdo do mesmo micromódulo avaliada pela questão (opcional).
+  unidadeConteudoId: z.uuid('Identificador de unidade de conteúdo inválido.').nullable().optional(),
   alternativas: z
     .array(alternativaSchema)
     .min(2, 'Informe ao menos 2 alternativas.')

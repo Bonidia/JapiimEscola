@@ -32,7 +32,7 @@ Todos os erros têm o mesmo formato:
 
 ### Estados editoriais (RF22)
 
-Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICADO`. Itens novos começam como `RASCUNHO`. **O participante só enxerga itens publicados**; para ele, os demais respondem 404. Autores e administradores veem tudo.
+Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICADO`. Itens novos começam como `RASCUNHO`. **O participante só enxerga itens publicados**; para ele, os demais respondem 404, inclusive nas rotas da jornada (diagnóstico, avaliação final, atividade e progresso do micromódulo). Certificados já emitidos continuam disponíveis e válidos se o micromódulo sair de publicação. Autores e administradores veem tudo.
 
 ---
 
@@ -134,7 +134,7 @@ Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICAD
 
 **Mudar estado (RF22)** — `{ "status": "EM_REVISAO" }`. Qualquer transição entre os três estados é permitida.
 - 400: o micromódulo já está nesse estado.
-- 409: publicar sem nenhuma unidade de conteúdo.
+- 409: publicar sem nenhuma unidade de conteúdo ou sem nenhuma questão.
 - 409: tirar de publicação um micromódulo associado a formações.
 
 **Histórico (RF22)** — do mais recente para o mais antigo:
@@ -211,6 +211,7 @@ Rotas em `/micromodulos/:micromoduloId/questoes`. **Somente AUTOR e ADMIN**, inc
 ```json
 {
   "enunciado": "O que é um prompt?",
+  "unidadeConteudoId": "…",
   "alternativas": [
     { "texto": "A instrução dada ao modelo", "isCorreta": true },
     { "texto": "Um tipo de vírus", "isCorreta": false }
@@ -219,7 +220,28 @@ Rotas em `/micromodulos/:micromoduloId/questoes`. **Somente AUTOR e ADMIN**, inc
 ```
 
 - De 2 a 6 alternativas, sem textos repetidos, e **exatamente uma** correta.
+- `unidadeConteudoId` (opcional) liga a questão à unidade de conteúdo que ela avalia, base dos acertos por conteúdo **(RF18)**. A unidade precisa ser do mesmo micromódulo (400). Se a unidade for excluída, a questão fica sem unidade.
 - A resposta inclui `possuiRespostas`. Questões já respondidas por participantes não podem ser alteradas nem excluídas (409), porque as respostas são dados de pesquisa.
+- O diagnóstico e a avaliação final do micromódulo são criados com a primeira questão e usam o mesmo banco. Sem questões em um rascunho, eles deixam de existir. Um micromódulo publicado precisa manter ao menos uma questão (409).
+
+---
+
+## Atividade de aprendizagem
+
+Rotas em `/micromodulos/:micromoduloId/atividade`. Cada micromódulo tem zero ou uma atividade e, quando existe, ela é obrigatória para a conclusão.
+
+| Método e rota | Perfis | Descrição |
+|---|---|---|
+| `GET /` | todos | Para o participante, a atividade da jornada. Para autor e administrador, os dados de edição |
+| `PUT /` | autores do micromódulo, ADMIN | Cria (201) ou altera (200) a atividade |
+| `DELETE /` | autores do micromódulo, ADMIN | Exclui → 204 |
+| `POST /respostas` | PARTICIPANTE | Registra a resposta e devolve o feedback |
+
+**Criar / alterar** — `{ "enunciado": "Escreva um prompt para…" }`, com 1 a 5000 caracteres.
+
+- A visão de edição traz `id`, `micromoduloId`, `enunciado`, `obrigatoria` e `possuiRespostas`.
+- 404: o micromódulo não tem atividade (`GET` e `DELETE`).
+- 409: alterar ou excluir uma atividade já respondida, ou criar uma atividade em micromódulo com participantes em andamento.
 
 ---
 
@@ -310,8 +332,8 @@ O CPF não aparece na listagem. Ele está só no certificado do próprio partici
 
 | `:conjunto` | Uma linha por… |
 |---|---|
-| `respostas` | questão respondida em cada tentativa (acertou ou não) |
-| `tentativas` | tentativa de diagnóstico ou avaliação final (nota, acertos) |
+| `respostas` | questão respondida em cada tentativa concluída (acertou ou não) |
+| `tentativas` | tentativa concluída de diagnóstico ou avaliação final (nota, acertos, início, conclusão, pausas e tempo em segundos, sem contar as pausas) |
 | `resultados` | participante e micromódulo (progresso, notas do diagnóstico e da avaliação final, certificado) |
 
 Query:
@@ -324,5 +346,6 @@ Query:
 
 - O participante aparece só pelo **pseudônimo**, junto com dados de perfil não identificáveis (categoria, estado, município, rede, nível e tempo de experiência, perfil da comunidade). Nome, e-mail, CPF, telefone, instituição e textos livres nunca são exportados.
 - As datas saem em ISO 8601 no fuso de Brasília (`-03:00`).
+- Em `respostas`, `unidade_conteudo_id` e `unidade_ordem` indicam a unidade de conteúdo avaliada pela questão, para calcular acertos por conteúdo **(RF18)**. Ficam vazias quando a questão não está ligada a uma unidade.
 - O CSV usa UTF-8 com BOM, para abrir corretamente no Excel.
 - A resposta usa `Cache-Control: no-store`.

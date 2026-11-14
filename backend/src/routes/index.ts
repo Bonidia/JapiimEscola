@@ -5,6 +5,7 @@ import { adminCertificadoRoutes } from './adminCertificado.routes.js'
 import { questaoRoutes } from './questao.routes.js'
 import { unidadeConteudoRoutes } from './unidadeConteudo.routes.js'
 import { micromoduloRoutes } from './micromodulo.routes.js'
+import { resultadoRoutes } from './resultado.routes.js'
 import { formacaoRoutes } from './formacao.routes.js'
 import { exportacaoRoutes } from './exportacao.routes.js'
 import { authRoutes } from './auth.routes.js'
@@ -31,6 +32,7 @@ apiV1.use('/micromodulos/:micromoduloId/diagnostico', diagnosticoRoutes)
 apiV1.use('/micromodulos/:micromoduloId/avaliacao', avaliacaoFinalRoutes)
 apiV1.use('/micromodulos/:micromoduloId/atividade', atividadeRoutes)
 apiV1.use('/micromodulos/:micromoduloId/certificado', certificadoRoutes)
+apiV1.use('/micromodulos/:micromoduloId/resultado', resultadoRoutes)
 apiV1.use('/micromodulos', micromoduloRoutes)
 apiV1.use('/formacoes', formacaoRoutes)
 apiV1.use('/admin/exportacoes', exportacaoRoutes)
