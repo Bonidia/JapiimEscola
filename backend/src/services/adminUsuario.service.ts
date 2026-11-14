@@ -191,30 +191,36 @@ export async function convidarUsuario(administradorId: string, input: ConvidarUs
   const { token, tokenHash } = gerarResetToken()
   const senhaHash = await gerarHashSenha(gerarResetToken().token)
 
+  // A conta e o registro de auditoria são gravados juntos: ou os dois, ou nenhum.
   let usuario
   try {
-    usuario = await prisma.usuario.create({
-      data: {
-        nomeCompleto: input.nomeCompleto,
-        email: input.email,
-        perfilAcesso: input.perfilAcesso,
-        senhaHash,
-        resetTokenHash: tokenHash,
-        resetTokenExpiraEm: new Date(Date.now() + CONVITE_VALIDADE_MS),
-      },
-      select: { id: true },
+    usuario = await prisma.$transaction(async (tx) => {
+      const criado = await tx.usuario.create({
+        data: {
+          nomeCompleto: input.nomeCompleto,
+          email: input.email,
+          perfilAcesso: input.perfilAcesso,
+          senhaHash,
+          resetTokenHash: tokenHash,
+          resetTokenExpiraEm: new Date(Date.now() + CONVITE_VALIDADE_MS),
+        },
+        select: { id: true },
+      })
+      await registrarAcesso(
+        {
+          usuarioId: administradorId,
+          acao: AcaoAuditada.CONVITE_USUARIO,
+          usuarioAlvoId: criado.id,
+          detalhe: input.perfilAcesso,
+        },
+        tx,
+      )
+      return criado
     })
   } catch (error) {
     if (temCodigoPrisma(error, 'P2002')) throw conflict('Já existe um cadastro com este e-mail.')
     throw error
   }
-
-  await registrarAcesso({
-    usuarioId: administradorId,
-    acao: AcaoAuditada.CONVITE_USUARIO,
-    usuarioAlvoId: usuario.id,
-    detalhe: input.perfilAcesso,
-  })
 
   const emailEnviado = await enviarEmailConvite(input.email, input.nomeCompleto, token)
 

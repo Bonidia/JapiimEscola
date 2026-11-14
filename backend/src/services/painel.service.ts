@@ -35,7 +35,8 @@ export async function obterPainel() {
         where: { usuario: participante },
         _count: { _all: true },
       }),
-      prisma.usuario.count({ where: { ...participante, ativo: true } }),
+      // Mesma base do total (cadastros de participante), para ativos nunca passar dele.
+      prisma.participante.count({ where: { usuario: { ...participante, ativo: true } } }),
       prisma.certificado.groupBy({ by: ['tipo'], _count: { _all: true } }),
     ])
 

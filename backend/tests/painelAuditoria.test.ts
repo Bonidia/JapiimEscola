@@ -41,6 +41,8 @@ describe('Painel administrativo (TL15)', () => {
     const educadora = await participante('EDUCADOR')
     await participante('EDUCADOR', false)
     await participante('ESTUDANTE')
+    // Conta com perfil de participante, mas sem cadastro: fica fora do total e dos ativos.
+    await criarParticipante()
     await prisma.certificado.create({
       data: {
         participanteUsuarioId: educadora.id,
@@ -181,6 +183,26 @@ describe('Auditoria dos acessos sensíveis (seção 2.3)', () => {
 
     expect((await get('/admin/auditoria?acao=OUTRA', admin.token)).status).toBe(422)
     expect((await get('/admin/auditoria', (await criarAutor()).token)).status).toBe(403)
+  })
+
+  it('se o registro do convite falhar, a conta não é criada', async () => {
+    const admin = await criarAdmin()
+    // Força a falha do registro de auditoria no banco.
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE registros_acesso ADD CONSTRAINT ck_teste_falha CHECK (acao <> 'CONVITE_USUARIO')`,
+    )
+    try {
+      const r = await post('/admin/usuarios/convites', admin.token, {
+        nomeCompleto: 'Convite Falho',
+        email: 'convite.falho@teste.test',
+        perfilAcesso: 'AUTOR',
+      })
+
+      expect(r.status).toBe(500)
+      expect(await prisma.usuario.count({ where: { email: 'convite.falho@teste.test' } })).toBe(0)
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE registros_acesso DROP CONSTRAINT ck_teste_falha')
+    }
   })
 
   it('o registro permanece quando a conta alvo é excluída', async () => {
