@@ -29,7 +29,7 @@ async function resumirAvaliacaoFinal(identidadeId: string, micromoduloId: string
     where: { micromoduloId_tipo: { micromoduloId, tipo: 'AVALIACAO_FINAL' } },
     select: { id: true },
   })
-  if (!avaliacao) return { tentativas: 0, melhorNota: null }
+  if (!avaliacao) return { tentativas: 0, melhorNota: null, emAndamento: 0 }
 
   const { _count, _max } = await prisma.tentativa.aggregate({
     where: {
@@ -41,29 +41,53 @@ async function resumirAvaliacaoFinal(identidadeId: string, micromoduloId: string
     _max: { nota: true },
   })
 
+  const emAndamento = await prisma.tentativa.count({
+    where: {
+      identidadeLongitudinalId: identidadeId,
+      avaliacaoId: avaliacao.id,
+      status: 'EM_ANDAMENTO',
+    },
+  })
+
   return {
+    emAndamento,
     tentativas: _count._all,
     melhorNota: _max.nota === null || _max.nota === undefined ? null : Number(_max.nota),
   }
 }
 
-// RF07 — o certificado sai depois do conteúdo concluído (unidades e atividade
-// obrigatória) e da avaliação final: APROVACAO quando a maior nota atinge 60%,
-// PARTICIPACAO quando as 3 tentativas acabaram sem atingir. Com tentativas
-// restantes e sem aprovação, ainda não há certificado, para o tipo não mudar depois.
-async function avaliarElegibilidade(identidadeId: string, micromoduloId: string) {
+// RF05/RF07 — emitir o certificado encerra a avaliação final. Ele sai depois do
+// conteúdo concluído (unidades e atividade obrigatória) e de ao menos uma tentativa
+// concluída: APROVACAO quando a maior nota atinge 60%, PARTICIPACAO caso contrário.
+// Tentativas restantes não impedem o encerramento, mas ele é irreversível: com
+// tentativas restantes, a emissão só acontece com encerrarAvaliacao explícito.
+async function avaliarElegibilidade(
+  identidadeId: string,
+  micromoduloId: string,
+  encerrarAvaliacao: boolean,
+) {
   const { concluido } = await calcularProgresso(identidadeId, micromoduloId)
   if (!concluido) {
     throw conflict('Conclua o conteúdo do micromódulo antes de emitir o certificado.')
   }
 
-  const { tentativas, melhorNota } = await resumirAvaliacaoFinal(identidadeId, micromoduloId)
-  if (melhorNota !== null && melhorNota >= NOTA_MINIMA_APROVACAO) return TIPO_APROVACAO
-  if (tentativas >= MAX_TENTATIVAS) return TIPO_PARTICIPACAO
-
-  throw conflict(
-    'Realize a avaliação final antes de emitir o certificado: ele sai com a aprovação ou ao fim das 3 tentativas.',
+  const { tentativas, melhorNota, emAndamento } = await resumirAvaliacaoFinal(
+    identidadeId,
+    micromoduloId,
   )
+  if (emAndamento > 0) {
+    throw conflict('Conclua a tentativa em andamento antes de encerrar a avaliação final.')
+  }
+  const restantes = MAX_TENTATIVAS - tentativas
+  if (tentativas > 0 && restantes > 0 && !encerrarAvaliacao) {
+    throw conflict(
+      `Ainda há ${restantes} tentativa(s) da avaliação final. Emitir o certificado encerra a avaliação e descarta essas tentativas; para confirmar, envie encerrarAvaliacao: true.`,
+    )
+  }
+  if (melhorNota !== null && melhorNota >= NOTA_MINIMA_APROVACAO) return TIPO_APROVACAO
+  if (tentativas > 0) return TIPO_PARTICIPACAO
+
+  throw conflict('Realize a avaliação final antes de emitir o certificado.')
 }
 
 // Serialização padrão de um certificado (com QR da URL de validação).
@@ -91,7 +115,11 @@ async function montarCertificado(certificado: {
 
 // RF07 — emite o certificado automaticamente ao concluir o micromódulo.
 // Idempotente: se já existe, devolve o mesmo (não reemite nem troca o tipo).
-export async function emitirCertificado(usuarioId: string, micromoduloId: string) {
+export async function emitirCertificado(
+  usuarioId: string,
+  micromoduloId: string,
+  encerrarAvaliacao = false,
+) {
   const identidade = await exigirIdentidade(usuarioId)
 
   const chave = {
@@ -101,7 +129,7 @@ export async function emitirCertificado(usuarioId: string, micromoduloId: string
   const existente = await prisma.certificado.findUnique({ where: chave })
   if (existente) return { novo: false, certificado: await montarCertificado(existente) }
 
-  const tipo = await avaliarElegibilidade(identidade.id, micromoduloId)
+  const tipo = await avaliarElegibilidade(identidade.id, micromoduloId, encerrarAvaliacao)
 
   try {
     const criado = await prisma.certificado.create({

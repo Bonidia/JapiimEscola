@@ -5,6 +5,7 @@ import {
   criarAutor,
   criarMicromoduloPublicado,
   criarParticipante,
+  criarQuestaoNoBanco,
   prisma,
 } from './helpers/banco.js'
 
@@ -101,6 +102,7 @@ describe('Micromódulos — estados editoriais (RF22)', () => {
 
     expect((await patch(rota, autor.token, { status: 'PUBLICADO' })).status).toBe(409)
     await comUnidade(autor.token, micro.id)
+    await criarQuestaoNoBanco(micro.id)
     expect((await patch(rota, autor.token, { status: 'EM_REVISAO' })).body.status).toBe(
       'EM_REVISAO',
     )
@@ -168,6 +170,7 @@ describe('Micromódulos — histórico editorial (RF22)', () => {
     await patch(`/micromodulos/${micro.id}`, autor.token, { titulo: 'M2' })
     await post(`/micromodulos/${micro.id}/autores`, admin.token, { usuarioId: outroAutor.id })
     await comUnidade(outroAutor.token, micro.id)
+    await criarQuestaoNoBanco(micro.id)
     await patch(`/micromodulos/${micro.id}/status`, autor.token, { status: 'PUBLICADO' })
 
     expect((await get(`/micromodulos/${micro.id}/historico`, participante.token)).status).toBe(403)

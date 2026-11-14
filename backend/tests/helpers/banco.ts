@@ -65,3 +65,19 @@ export async function criarMicromoduloPublicado(
 }
 
 export { prisma }
+
+// Questão gravada direto no banco, para quem só precisa cumprir o requisito de publicação.
+export async function criarQuestaoNoBanco(micromoduloId: string) {
+  return prisma.questao.create({
+    data: {
+      micromoduloId,
+      enunciado: 'Questão de teste',
+      alternativas: {
+        create: [
+          { texto: 'Certa', isCorreta: true },
+          { texto: 'Errada', isCorreta: false },
+        ],
+      },
+    },
+  })
+}

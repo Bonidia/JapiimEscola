@@ -23,15 +23,21 @@ export function podeVerNaoPublicados(perfilAcesso: string) {
   return perfilAcesso !== PerfilAcesso.PARTICIPANTE
 }
 
-// Para o participante, um micromódulo não publicado é tratado como inexistente.
-export async function garantirMicromoduloVisivel(micromoduloId: string, perfilAcesso: string) {
-  if (podeVerNaoPublicados(perfilAcesso)) return
-
+// RF10 — a jornada (diagnóstico, avaliação final, atividade e progresso) só
+// acontece em micromódulo publicado, seja qual for o perfil de quem a faz.
+// Fora de publicação, o micromódulo é tratado como inexistente.
+export async function exigirMicromoduloPublicado(micromoduloId: string) {
   const micromodulo = await prisma.micromodulo.findUnique({
     where: { id: micromoduloId, status: EstadoEditorial.PUBLICADO },
     select: { id: true },
   })
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
+}
+
+// Para o participante, um micromódulo não publicado é tratado como inexistente.
+export async function garantirMicromoduloVisivel(micromoduloId: string, perfilAcesso: string) {
+  if (podeVerNaoPublicados(perfilAcesso)) return
+  await exigirMicromoduloPublicado(micromoduloId)
 }
 
 interface RegistroHistorico {
@@ -80,12 +86,15 @@ export async function garantirPodeEditarMicromodulo(
 }
 
 // RF22 — rascunho, revisão e publicação. Publicar exige ao menos uma unidade de
-// conteúdo. Como só micromódulos publicados entram em formações, um micromódulo
+// conteúdo e uma questão, sem a qual não há diagnóstico nem avaliação final (RF03/RF05). Como só micromódulos publicados entram em formações, um micromódulo
 // associado a alguma formação não pode sair de publicação.
 export async function alterarEstadoMicromodulo(id: string, novoEstado: string, usuarioId: string) {
   const micromodulo = await prisma.micromodulo.findUnique({
     where: { id },
-    select: { status: true, _count: { select: { unidadesConteudo: true, formacoes: true } } },
+    select: {
+      status: true,
+      _count: { select: { unidadesConteudo: true, formacoes: true, questoes: true } },
+    },
   })
 
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
@@ -97,6 +106,10 @@ export async function alterarEstadoMicromodulo(id: string, novoEstado: string, u
 
   if (novoEstado === EstadoEditorial.PUBLICADO && micromodulo._count.unidadesConteudo === 0) {
     throw conflict('Adicione ao menos uma unidade de conteúdo antes de publicar o micromódulo.')
+  }
+
+  if (novoEstado === EstadoEditorial.PUBLICADO && micromodulo._count.questoes === 0) {
+    throw conflict('Adicione ao menos uma questão antes de publicar o micromódulo.')
   }
 
   if (estadoAnterior === EstadoEditorial.PUBLICADO && micromodulo._count.formacoes > 0) {

@@ -167,9 +167,12 @@ describe('Exportação de dados de pesquisa (RF11/RF18)', () => {
     },
   )
 
-  it('tentativas: uma linha por tentativa, com nota e acertos', async () => {
+  it('tentativas: uma linha por tentativa concluída, com nota e acertos', async () => {
     const { body } = await exportar('tentativas', '&formato=json')
-    expect(body).toHaveLength(5)
+    expect(body).toHaveLength(4)
+    expect(
+      body.every((t: { status_tentativa: string }) => t.status_tentativa === 'CONCLUIDA'),
+    ).toBe(true)
 
     const segunda = body.find(
       (t: { pseudonimo: string; tipo_avaliacao: string; numero_tentativa: number }) =>
@@ -186,9 +189,9 @@ describe('Exportação de dados de pesquisa (RF11/RF18)', () => {
     })
   })
 
-  it('respostas: uma linha por questão respondida', async () => {
+  it('respostas: uma linha por questão respondida em tentativa concluída', async () => {
     const { body } = await exportar('respostas', '&formato=json')
-    expect(body).toHaveLength(5)
+    expect(body).toHaveLength(4)
     expect(body.filter((r: { acertou: boolean }) => r.acertou)).toHaveLength(2)
   })
 
@@ -225,7 +228,7 @@ describe('Exportação de dados de pesquisa (RF11/RF18)', () => {
     expect(r.texto.charCodeAt(0)).toBe(0xfeff)
 
     const linhas = r.texto.slice(1).trim().split('\r\n')
-    expect(linhas).toHaveLength(6)
+    expect(linhas).toHaveLength(5)
     expect(linhas[0]).toMatch(/^pseudonimo,categoria/)
     expect(r.texto).toContain(`"'=HYPERLINK(""http://malicioso"")"`)
   })
@@ -233,7 +236,7 @@ describe('Exportação de dados de pesquisa (RF11/RF18)', () => {
   it('recorta pelo período em dias inteiros do horário de Brasília', async () => {
     expect(
       (await exportar('tentativas', '&formato=json&de=2026-10-12&ate=2026-10-13')).body,
-    ).toHaveLength(2)
+    ).toHaveLength(1)
     expect(
       (await exportar('tentativas', '&formato=json&de=2026-10-15&ate=2026-10-15')).body,
     ).toHaveLength(1)
