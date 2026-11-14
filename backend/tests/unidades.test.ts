@@ -4,7 +4,10 @@ import { criarAutor, criarParticipante, criarQuestaoNoBanco } from './helpers/ba
 
 async function cenario() {
   const autor = await criarAutor()
-  const { body: micro } = await post('/micromodulos', autor.token, { titulo: 'M' })
+  const { body: micro } = await post('/micromodulos', autor.token, {
+    titulo: 'M',
+    duracaoEstimadaMinutos: 15,
+  })
   const rota = `/micromodulos/${micro.id}/unidades`
   return { autor, micro, rota }
 }

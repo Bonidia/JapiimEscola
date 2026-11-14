@@ -134,7 +134,8 @@ Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICAD
 
 **Mudar estado (RF22)** — `{ "status": "EM_REVISAO" }`. Qualquer transição entre os três estados é permitida.
 - 400: o micromódulo já está nesse estado.
-- 409: publicar sem nenhuma unidade de conteúdo ou sem nenhuma questão.
+- 409: publicar sem nenhuma unidade de conteúdo, sem nenhuma questão ou sem duração estimada, que é a carga horária do certificado **(RF19)**.
+- 409: remover a duração estimada (`null`) de um micromódulo publicado.
 - 409: tirar de publicação um micromódulo associado a formações.
 
 **Histórico (RF22)** — do mais recente para o mais antigo:
@@ -322,7 +323,7 @@ Rota em `/admin/certificados`. **Somente ADMIN (RF19).**
 }
 ```
 
-O CPF não aparece na listagem. Ele está só no certificado do próprio participante (`GET /micromodulos/:id/certificado`), junto com o nome, a carga horária (duração estimada do micromódulo, em minutos) e a data de conclusão, que é a data de emissão. A validação pública (`GET /certificados/validar/:codigo`) mostra nome, micromódulo, carga horária, tipo e data, sem o CPF. O selo institucional é fixo e faz parte do modelo visual do certificado.
+O CPF não aparece na listagem. Ele está só no certificado do próprio participante (`GET /micromodulos/:id/certificado`), junto com o nome, a carga horária (duração estimada do micromódulo, em minutos) e a data de emissão, que é a data de conclusão apresentada (seção 5.2). A validação pública (`GET /certificados/validar/:codigo`) mostra nome, micromódulo, carga horária, tipo e data, sem o CPF. O selo institucional é fixo e faz parte do modelo visual do certificado.
 
 ---
 

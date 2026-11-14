@@ -18,7 +18,10 @@ const questao = {
 
 async function cenario() {
   const autor = await criarAutor()
-  const { body: micro } = await post('/micromodulos', autor.token, { titulo: 'M' })
+  const { body: micro } = await post('/micromodulos', autor.token, {
+    titulo: 'M',
+    duracaoEstimadaMinutos: 15,
+  })
   return { autor, micro }
 }
 

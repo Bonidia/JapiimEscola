@@ -76,7 +76,7 @@ describe('Dados do certificado (RF19)', () => {
       participante: { nomeCompleto: 'Ana Lima', cpf: '11122233344' },
       micromodulo: { id: prompts, titulo: 'Prompts', cargaHorariaMinutos: 15 },
     })
-    expect(body.dataConclusao).toBe(body.dataEmissao)
+    expect(body).not.toHaveProperty('dataConclusao')
   })
 
   it('sem duração estimada, a carga horária fica nula', async () => {
@@ -96,7 +96,7 @@ describe('Dados do certificado (RF19)', () => {
       cargaHorariaMinutos: 15,
       tipo: 'APROVACAO',
     })
-    expect(r.body.dataConclusao).toBe(r.body.dataEmissao)
+    expect(r.body.dataEmissao).toBeTruthy()
     expect(JSON.stringify(r.body)).not.toContain('11122233344')
   })
 })

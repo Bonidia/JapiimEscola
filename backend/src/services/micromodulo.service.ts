@@ -100,6 +100,15 @@ export async function atualizarMicromodulo(
   input: AtualizarMicromoduloInput,
   usuario: UsuarioAutenticado,
 ) {
+  // RF19 — a duração estimada é a carga horária do certificado: o micromódulo
+  // publicado não pode ficar sem ela.
+  if (input.duracaoEstimadaMinutos === null) {
+    const atual = await prisma.micromodulo.findUnique({ where: { id }, select: { status: true } })
+    if (atual?.status === EstadoEditorial.PUBLICADO) {
+      throw conflict('Um micromódulo publicado precisa manter a duração estimada.')
+    }
+  }
+
   try {
     await prisma.$transaction(async (tx) => {
       await tx.micromodulo.update({ where: { id }, data: input })

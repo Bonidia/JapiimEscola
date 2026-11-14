@@ -97,7 +97,10 @@ describe('Micromódulos — cadastro e autoria (RF10/RF22)', () => {
 describe('Micromódulos — estados editoriais (RF22)', () => {
   it('publicar exige ao menos uma unidade de conteúdo', async () => {
     const autor = await criarAutor()
-    const { body: micro } = await post('/micromodulos', autor.token, { titulo: 'M' })
+    const { body: micro } = await post('/micromodulos', autor.token, {
+      titulo: 'M',
+      duracaoEstimadaMinutos: 15,
+    })
     const rota = `/micromodulos/${micro.id}/status`
 
     expect((await patch(rota, autor.token, { status: 'PUBLICADO' })).status).toBe(409)
@@ -107,6 +110,23 @@ describe('Micromódulos — estados editoriais (RF22)', () => {
       'EM_REVISAO',
     )
     expect((await patch(rota, autor.token, { status: 'PUBLICADO' })).body.status).toBe('PUBLICADO')
+  })
+
+  it('publicar exige a duração estimada, que o micromódulo publicado não pode perder (RF19)', async () => {
+    const autor = await criarAutor()
+    const { body: micro } = await post('/micromodulos', autor.token, { titulo: 'Sem duração' })
+    await comUnidade(autor.token, micro.id)
+    await criarQuestaoNoBanco(micro.id)
+    const rota = `/micromodulos/${micro.id}/status`
+
+    expect((await patch(rota, autor.token, { status: 'PUBLICADO' })).status).toBe(409)
+    await patch(`/micromodulos/${micro.id}`, autor.token, { duracaoEstimadaMinutos: 12 })
+    expect((await patch(rota, autor.token, { status: 'PUBLICADO' })).status).toBe(200)
+
+    const semDuracao = await patch(`/micromodulos/${micro.id}`, autor.token, {
+      duracaoEstimadaMinutos: null,
+    })
+    expect(semDuracao.status).toBe(409)
   })
 
   it('recusa estado inválido, mesmo estado e quem não é autor', async () => {
@@ -165,7 +185,10 @@ describe('Micromódulos — histórico editorial (RF22)', () => {
     const outroAutor = await criarAutor()
     const admin = await criarAdmin()
     const participante = await criarParticipante()
-    const { body: micro } = await post('/micromodulos', autor.token, { titulo: 'M' })
+    const { body: micro } = await post('/micromodulos', autor.token, {
+      titulo: 'M',
+      duracaoEstimadaMinutos: 15,
+    })
 
     await patch(`/micromodulos/${micro.id}`, autor.token, { titulo: 'M2' })
     await post(`/micromodulos/${micro.id}/autores`, admin.token, { usuarioId: outroAutor.id })

@@ -94,8 +94,8 @@ async function avaliarElegibilidade(
 
 // RF19 — conteúdo do certificado: nome e CPF vêm do cadastro do participante;
 // título e carga horária (duração estimada, em minutos), do micromódulo. A data
-// de conclusão é a data de emissão. O selo institucional é fixo e faz parte do
-// modelo visual (frontend).
+// de emissão é a data de conclusão apresentada (seção 5.2): emitir é encerrar a
+// avaliação final. O selo institucional é fixo e faz parte do modelo visual (frontend).
 async function montarCertificado(certificado: {
   codigoValidacao: string
   tipo: string
@@ -119,7 +119,6 @@ async function montarCertificado(certificado: {
     codigoValidacao: certificado.codigoValidacao,
     tipo: certificado.tipo,
     dataEmissao: certificado.dataEmissao,
-    dataConclusao: certificado.dataEmissao,
     participante: participante && {
       nomeCompleto: participante.usuario.nomeCompleto,
       cpf: participante.cpf,
@@ -211,7 +210,6 @@ export async function validarPorCodigo(codigo: string) {
     cargaHorariaMinutos: certificado.micromodulo.duracaoEstimadaMinutos,
     tipo: certificado.tipo,
     dataEmissao: certificado.dataEmissao,
-    dataConclusao: certificado.dataEmissao,
     codigoValidacao: codigo,
   }
 }

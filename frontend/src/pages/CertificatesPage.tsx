@@ -65,7 +65,7 @@ function CertificatesPage() {
               {cargaHoraria && <p>Carga horária: {cargaHoraria}.</p>}
               <p>
                 Concluído em{' '}
-                {new Date(dados?.dataConclusao ?? escolhido.dataEmissao).toLocaleDateString('pt-BR')}.
+                {new Date(escolhido.dataEmissao).toLocaleDateString('pt-BR')}.
               </p>
               <div className="certificate-footer">
                 <SeloInstitucional />

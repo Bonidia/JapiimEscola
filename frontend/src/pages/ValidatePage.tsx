@@ -76,7 +76,7 @@ function ValidatePage() {
             <dt>Micromódulo</dt><dd>{resultado.micromodulo}</dd>
             <dt>Carga horária</dt><dd>{formatarCargaHoraria(resultado.cargaHorariaMinutos) ?? 'Não informada'}</dd>
             <dt>Tipo</dt><dd>{resultado.tipo === 'APROVACAO' ? 'Aprovação' : 'Participação'}</dd>
-            <dt>Concluído em</dt><dd>{new Date(resultado.dataConclusao).toLocaleDateString('pt-BR')}</dd>
+            <dt>Concluído em</dt><dd>{new Date(resultado.dataEmissao).toLocaleDateString('pt-BR')}</dd>
             <dt>Identificador</dt><dd>{resultado.codigoValidacao}</dd>
           </dl>
         </article>

@@ -136,7 +136,6 @@ export interface CertificadoLinha {
 }
 
 export interface CertificadoDetalhe extends Omit<CertificadoLinha, 'micromodulo'> {
-  dataConclusao: string
   participante: { nomeCompleto: string; cpf: string } | null
   micromodulo: { id: string; titulo: string; cargaHorariaMinutos: number | null }
   urlValidacao: string
@@ -150,6 +149,5 @@ export interface ValidacaoCertificado {
   cargaHorariaMinutos: number | null
   tipo: 'APROVACAO' | 'PARTICIPACAO'
   dataEmissao: string
-  dataConclusao: string
   codigoValidacao: string
 }
