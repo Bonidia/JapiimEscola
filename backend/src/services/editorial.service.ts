@@ -93,6 +93,7 @@ export async function alterarEstadoMicromodulo(id: string, novoEstado: string, u
     where: { id },
     select: {
       status: true,
+      duracaoEstimadaMinutos: true,
       _count: { select: { unidadesConteudo: true, formacoes: true, questoes: true } },
     },
   })
@@ -110,6 +111,11 @@ export async function alterarEstadoMicromodulo(id: string, novoEstado: string, u
 
   if (novoEstado === EstadoEditorial.PUBLICADO && micromodulo._count.questoes === 0) {
     throw conflict('Adicione ao menos uma questão antes de publicar o micromódulo.')
+  }
+
+  // RF19 — a duração estimada é a carga horária do certificado.
+  if (novoEstado === EstadoEditorial.PUBLICADO && micromodulo.duracaoEstimadaMinutos === null) {
+    throw conflict('Informe a duração estimada antes de publicar o micromódulo.')
   }
 
   if (estadoAnterior === EstadoEditorial.PUBLICADO && micromodulo._count.formacoes > 0) {

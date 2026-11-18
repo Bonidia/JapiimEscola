@@ -134,7 +134,8 @@ Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICAD
 
 **Mudar estado (RF22)** — `{ "status": "EM_REVISAO" }`. Qualquer transição entre os três estados é permitida.
 - 400: o micromódulo já está nesse estado.
-- 409: publicar sem nenhuma unidade de conteúdo ou sem nenhuma questão.
+- 409: publicar sem nenhuma unidade de conteúdo, sem nenhuma questão ou sem duração estimada, que é a carga horária do certificado **(RF19)**.
+- 409: remover a duração estimada (`null`) de um micromódulo publicado.
 - 409: tirar de publicação um micromódulo associado a formações.
 
 **Histórico (RF22)** — do mais recente para o mais antigo:
@@ -292,6 +293,37 @@ Dados sensíveis (hash de senha, CPF, telefone) nunca são devolvidos.
 - A pessoa recebe por e-mail um link para `/redefinir-senha?token=…`, válido por 7 dias e de uso único. Lá, ela cria a senha usando `POST /auth/reset-password`.
 - Resposta: `{ "usuario": { … }, "emailEnviado": true }`. Em desenvolvimento sem SMTP configurado, a resposta também traz o `token`.
 - 409: e-mail já cadastrado.
+
+---
+
+## Certificados (administração)
+
+Rota em `/admin/certificados`. **Somente ADMIN (RF19).**
+
+| Método e rota | Descrição |
+|---|---|
+| `GET /` | Lista paginada dos certificados emitidos, do mais recente ao mais antigo |
+
+**Listar** — query: `micromoduloId`, `tipo` (`APROVACAO` ou `PARTICIPACAO`), `busca` (nome do participante ou código de validação), `pagina` (padrão 1) e `porPagina` (1 a 100, padrão 20).
+
+```json
+{
+  "itens": [
+    {
+      "codigoValidacao": "JAP-…",
+      "tipo": "APROVACAO",
+      "dataEmissao": "…",
+      "micromodulo": { "id": "…", "titulo": "…", "cargaHorariaMinutos": 15 },
+      "participante": { "id": "…", "nomeCompleto": "…", "email": "…" }
+    }
+  ],
+  "total": 1,
+  "pagina": 1,
+  "porPagina": 20
+}
+```
+
+O CPF não aparece na listagem. Ele está só no certificado do próprio participante (`GET /micromodulos/:id/certificado`), junto com o nome, a carga horária (duração estimada do micromódulo, em minutos) e a data de emissão, que é a data de conclusão apresentada (seção 5.2). A validação pública (`GET /certificados/validar/:codigo`) mostra nome, micromódulo, carga horária, tipo e data, sem o CPF. O selo institucional é fixo e faz parte do modelo visual do certificado.
 
 ---
 

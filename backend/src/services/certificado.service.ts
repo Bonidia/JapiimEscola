@@ -1,3 +1,4 @@
+import type { Prisma } from '../generated/prisma/client.js'
 import { prisma } from '../lib/prisma.js'
 import {
   gerarCodigoValidacao,
@@ -7,6 +8,7 @@ import {
 import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
 import { calcularProgresso } from './progresso.service.js'
 import { conflict, forbidden, notFound } from '../errors/app-error.js'
+import type { ListarCertificadosQuery } from '../schemas/certificado.schemas.js'
 
 const TIPO_APROVACAO = 'APROVACAO'
 const TIPO_PARTICIPACAO = 'PARTICIPACAO'
@@ -90,24 +92,42 @@ async function avaliarElegibilidade(
   throw conflict('Realize a avaliação final antes de emitir o certificado.')
 }
 
-// Serialização padrão de um certificado (com QR da URL de validação).
+// RF19 — conteúdo do certificado: nome e CPF vêm do cadastro do participante;
+// título e carga horária (duração estimada, em minutos), do micromódulo. A data
+// de emissão é a data de conclusão apresentada (seção 5.2): emitir é encerrar a
+// avaliação final. O selo institucional é fixo e faz parte do modelo visual (frontend).
 async function montarCertificado(certificado: {
   codigoValidacao: string
   tipo: string
   dataEmissao: Date
   micromoduloId: string
+  participanteUsuarioId: string
 }) {
-  const micromodulo = await prisma.micromodulo.findUnique({
-    where: { id: certificado.micromoduloId },
-    select: { id: true, titulo: true },
-  })
+  const [micromodulo, participante] = await Promise.all([
+    prisma.micromodulo.findUnique({
+      where: { id: certificado.micromoduloId },
+      select: { id: true, titulo: true, duracaoEstimadaMinutos: true },
+    }),
+    prisma.participante.findUnique({
+      where: { usuarioId: certificado.participanteUsuarioId },
+      select: { cpf: true, usuario: { select: { nomeCompleto: true } } },
+    }),
+  ])
   const url = montarUrlValidacao(certificado.codigoValidacao)
 
   return {
     codigoValidacao: certificado.codigoValidacao,
     tipo: certificado.tipo,
     dataEmissao: certificado.dataEmissao,
-    micromodulo,
+    participante: participante && {
+      nomeCompleto: participante.usuario.nomeCompleto,
+      cpf: participante.cpf,
+    },
+    micromodulo: micromodulo && {
+      id: micromodulo.id,
+      titulo: micromodulo.titulo,
+      cargaHorariaMinutos: micromodulo.duracaoEstimadaMinutos,
+    },
     urlValidacao: url,
     qrCode: await gerarQrCode(url),
   }
@@ -165,15 +185,16 @@ export async function obterCertificadoDoParticipante(usuarioId: string, micromod
   return montarCertificado(certificado)
 }
 
-// RF08 — validação pública por código (sem autenticação). Mostra o essencial
-// para conferir a autenticidade: nome, micromódulo, tipo e data.
+// RF08/TL14 — validação pública por código (sem autenticação). Mostra o essencial
+// para conferir a autenticidade: nome, micromódulo, carga horária, tipo e data.
+// O CPF nunca aparece aqui.
 export async function validarPorCodigo(codigo: string) {
   const certificado = await prisma.certificado.findUnique({
     where: { codigoValidacao: codigo },
     select: {
       tipo: true,
       dataEmissao: true,
-      micromodulo: { select: { titulo: true } },
+      micromodulo: { select: { titulo: true, duracaoEstimadaMinutos: true } },
       participante: { select: { usuario: { select: { nomeCompleto: true } } } },
     },
   })
@@ -186,8 +207,66 @@ export async function validarPorCodigo(codigo: string) {
     valido: true,
     nomeParticipante: certificado.participante.usuario.nomeCompleto,
     micromodulo: certificado.micromodulo.titulo,
+    cargaHorariaMinutos: certificado.micromodulo.duracaoEstimadaMinutos,
     tipo: certificado.tipo,
     dataEmissao: certificado.dataEmissao,
     codigoValidacao: codigo,
+  }
+}
+
+// RF19 — gestão dos certificados emitidos pelo administrador. Sem CPF: para
+// identificar o participante bastam o nome e o e-mail.
+export async function listarCertificados(filtros: ListarCertificadosQuery) {
+  const where: Prisma.CertificadoWhereInput = {
+    ...(filtros.micromoduloId ? { micromoduloId: filtros.micromoduloId } : {}),
+    ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
+    ...(filtros.busca
+      ? {
+          OR: [
+            { codigoValidacao: { contains: filtros.busca, mode: 'insensitive' } },
+            {
+              participante: {
+                usuario: { nomeCompleto: { contains: filtros.busca, mode: 'insensitive' } },
+              },
+            },
+          ],
+        }
+      : {}),
+  }
+
+  const [total, certificados] = await prisma.$transaction([
+    prisma.certificado.count({ where }),
+    prisma.certificado.findMany({
+      where,
+      orderBy: { dataEmissao: 'desc' },
+      skip: (filtros.pagina - 1) * filtros.porPagina,
+      take: filtros.porPagina,
+      select: {
+        codigoValidacao: true,
+        tipo: true,
+        dataEmissao: true,
+        micromodulo: { select: { id: true, titulo: true, duracaoEstimadaMinutos: true } },
+        participante: {
+          select: { usuario: { select: { id: true, nomeCompleto: true, email: true } } },
+        },
+      },
+    }),
+  ])
+
+  return {
+    itens: certificados.map((certificado) => ({
+      codigoValidacao: certificado.codigoValidacao,
+      tipo: certificado.tipo,
+      dataEmissao: certificado.dataEmissao,
+      micromodulo: {
+        id: certificado.micromodulo.id,
+        titulo: certificado.micromodulo.titulo,
+        cargaHorariaMinutos: certificado.micromodulo.duracaoEstimadaMinutos,
+      },
+      participante: certificado.participante.usuario,
+    })),
+    total,
+    pagina: filtros.pagina,
+    porPagina: filtros.porPagina,
   }
 }
