@@ -95,6 +95,7 @@ export async function alterarEstadoMicromodulo(id: string, novoEstado: string, u
       status: true,
       duracaoEstimadaMinutos: true,
       _count: { select: { unidadesConteudo: true, formacoes: true, questoes: true } },
+      atividade: { select: { _count: { select: { perguntas: true } } } },
     },
   })
 
@@ -111,6 +112,16 @@ export async function alterarEstadoMicromodulo(id: string, novoEstado: string, u
 
   if (novoEstado === EstadoEditorial.PUBLICADO && micromodulo._count.questoes === 0) {
     throw conflict('Adicione ao menos uma questão antes de publicar o micromódulo.')
+  }
+
+  // RF15 — a atividade obrigatória é de escolha única: sem perguntas, o
+  // participante não teria como respondê-la e não concluiria o micromódulo.
+  if (
+    novoEstado === EstadoEditorial.PUBLICADO &&
+    micromodulo.atividade !== null &&
+    micromodulo.atividade._count.perguntas === 0
+  ) {
+    throw conflict('Cadastre as perguntas da atividade antes de publicar o micromódulo.')
   }
 
   // RF19 — a duração estimada é a carga horária do certificado.

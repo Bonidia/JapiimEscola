@@ -236,13 +236,42 @@ Rotas em `/micromodulos/:micromoduloId/atividade`. Cada micromódulo tem zero ou
 | `GET /` | todos | Para o participante, a atividade da jornada. Para autor e administrador, os dados de edição |
 | `PUT /` | autores do micromódulo, ADMIN | Cria (201) ou altera (200) a atividade |
 | `DELETE /` | autores do micromódulo, ADMIN | Exclui → 204 |
-| `POST /respostas` | PARTICIPANTE | Registra a resposta e devolve o feedback |
+| `POST /respostas` | PARTICIPANTE | Registra a escolha e devolve o feedback daquela alternativa |
 
-**Criar / alterar** — `{ "enunciado": "Escreva um prompt para…" }`, com 1 a 5000 caracteres.
+A atividade é de **escolha única, com gabarito e um texto de retorno por alternativa** (RF15). O `enunciado` descreve a situação e a atividade pode ter **mais de uma pergunta** — a do piloto tem duas.
 
-- A visão de edição traz `id`, `micromoduloId`, `enunciado`, `obrigatoria` e `possuiRespostas`.
+Ela é formativa, não uma quarta avaliação: o acerto volta na resposta, mas **concluir o micromódulo exige responder todas as perguntas, não acertá-las**, e não há limite de tentativas — o participante pode trocar cada escolha.
+
+**Criar / alterar**
+
+```json
+{
+  "enunciado": "Uma professora do 5º ano quer revisar frações. O primeiro pedido foi: …",
+  "mensagemConclusao": "Atividade prática realizada. Você aplicou dois princípios …",
+  "perguntas": [
+    {
+      "enunciado": "Qual pedido comunica melhor a necessidade?",
+      "alternativas": [
+        { "texto": "Crie uma atividade bem feita sobre frações.", "isCorreta": false, "feedback": "Expressões amplas …" },
+        { "texto": "Crie quatro questões para o 5º ano, sem calculadora.", "isCorreta": true, "feedback": "Informa tarefa, público …" }
+      ]
+    }
+  ]
+}
+```
+
+- `enunciado`: 1 a 5000 caracteres. `mensagemConclusao`: opcional, até 2000.
+- `perguntas`: de 1 a 10, cada uma com `enunciado` (até 2000) e `alternativas`: de 2 a 6, exatamente uma com `isCorreta: true`, sem textos repetidos, cada uma com `feedback` de 1 a 2000 caracteres — mesmas regras do banco de questões. A `ordem` é atribuída pela posição no array.
+- Alterar **substitui as perguntas por inteiro**; como só atividade sem respostas pode ser alterada, nada de participante se perde.
+- A visão de edição traz `id`, `micromoduloId`, `enunciado`, `mensagemConclusao`, `obrigatoria`, `perguntas` (com `isCorreta` e `feedback`) e `possuiRespostas`.
+- O participante recebe `atividade.perguntas[].alternativas` apenas com `id` e `texto`: **o gabarito e os feedbacks não saem antes da escolha**. Cada pergunta traz `resposta` com `alternativaId`, `feedbackGerado`, `dataResposta` e `acertou`, ou `null`. `atividade.mensagemConclusao` e `concluida` só vêm preenchidos depois de todas as perguntas respondidas.
+
+**Responder** — `{ "perguntaId": "<uuid>", "alternativaId": "<uuid>" }`. A resposta traz `feedbackGerado` (o texto daquela alternativa), `acertou`, `dataResposta`, `atualizado`, `atividadeConcluida` e `mensagemConclusao`.
+
+- 400: a pergunta não pertence a esta atividade, ou a alternativa não pertence a esta pergunta.
 - 404: o micromódulo não tem atividade (`GET` e `DELETE`).
-- 409: alterar ou excluir uma atividade já respondida, ou criar uma atividade em micromódulo com participantes em andamento.
+- 409: alterar ou excluir uma atividade já respondida, ou criar uma atividade em micromódulo com participantes em andamento. Publicar um micromódulo cuja atividade está sem perguntas também responde 409.
+
 
 ---
 
@@ -335,6 +364,7 @@ O CPF não aparece na listagem. Ele está só no certificado do próprio partici
 |---|---|
 | `respostas` | questão respondida em cada tentativa concluída (acertou ou não) |
 | `tentativas` | tentativa concluída de diagnóstico ou avaliação final (nota, acertos, início, conclusão, pausas e tempo em segundos, sem contar as pausas) |
+| `atividades` | participante e pergunta da atividade prática respondida (alternativa escolhida e se acertou) |
 | `resultados` | participante e micromódulo (progresso, notas do diagnóstico e da avaliação final, certificado) |
 
 Query:
@@ -343,7 +373,7 @@ Query:
 |---|---|
 | `formato` | `csv` (padrão) ou `json` |
 | `micromoduloId` | Restringe a um micromódulo |
-| `de`, `ate` | Período `AAAA-MM-DD`, em dias do horário de Brasília, pela data da tentativa. Não se aplica a `resultados` |
+| `de`, `ate` | Período `AAAA-MM-DD`, em dias do horário de Brasília, pela data da tentativa — ou da resposta, em `atividades`. Não se aplica a `resultados` |
 
 - O participante aparece só pelo **pseudônimo**, junto com dados de perfil não identificáveis (categoria, estado, município, rede, nível e tempo de experiência, perfil da comunidade). Nome, e-mail, CPF, telefone, instituição e textos livres nunca são exportados.
 - As datas saem em ISO 8601 no fuso de Brasília (`-03:00`).

@@ -156,7 +156,7 @@ export async function removerMicromodulo(id: string) {
 
   const [tentativas, respostasAtividade] = await Promise.all([
     prisma.tentativa.count({ where: { avaliacao: { micromoduloId: id } } }),
-    prisma.respostaAtividade.count({ where: { atividade: { micromoduloId: id } } }),
+    prisma.respostaAtividade.count({ where: { pergunta: { atividade: { micromoduloId: id } } } }),
   ])
 
   const possuiRegistrosDeParticipantes =

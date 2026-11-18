@@ -132,21 +132,41 @@ describe('Avaliações do micromódulo criadas pelo autor (RF03/RF05)', () => {
 })
 
 describe('Atividade do micromódulo criada pelo autor (RF15)', () => {
+  // Corpo aceito pelo PUT: ao menos uma pergunta, cada uma com 2 a 6 alternativas,
+  // exatamente uma correta, sem repetição e com feedback.
+  const perguntas = (primeira = 'Primeira opção') => [
+    {
+      enunciado: 'Pergunta da atividade',
+      alternativas: [
+        { texto: primeira, isCorreta: true, feedback: 'Retorno da primeira.' },
+        { texto: 'Segunda opção', isCorreta: false, feedback: 'Retorno da segunda.' },
+      ],
+    },
+  ]
+
   it('autor cria, consulta, altera e exclui a atividade, com histórico', async () => {
     const { autor, micro } = await cenario()
     const rota = `/micromodulos/${micro.id}/atividade`
 
     expect((await get(rota, autor.token)).status).toBe(404)
 
-    const criada = await put(rota, autor.token, { enunciado: '  Escreva um prompt.  ' })
+    const criada = await put(rota, autor.token, {
+      enunciado: '  Escreva um prompt.  ',
+      perguntas: perguntas(),
+    })
     expect(criada.status).toBe(201)
     expect(criada.body).toMatchObject({
       enunciado: 'Escreva um prompt.',
       obrigatoria: true,
       possuiRespostas: false,
     })
+    expect(criada.body.perguntas).toHaveLength(1)
+    expect(criada.body.perguntas[0].alternativas).toHaveLength(2)
 
-    const alterada = await put(rota, autor.token, { enunciado: 'Novo enunciado.' })
+    const alterada = await put(rota, autor.token, {
+      enunciado: 'Novo enunciado.',
+      perguntas: perguntas('Outra primeira'),
+    })
     expect(alterada.status).toBe(200)
     expect((await get(rota, autor.token)).body.enunciado).toBe('Novo enunciado.')
 
@@ -165,7 +185,7 @@ describe('Atividade do micromódulo criada pelo autor (RF15)', () => {
   it('só autores do micromódulo ou administradores alteram', async () => {
     const { micro } = await cenario()
     const rota = `/micromodulos/${micro.id}/atividade`
-    const corpo = { enunciado: 'Enunciado' }
+    const corpo = { enunciado: 'Enunciado', perguntas: perguntas() }
 
     expect((await put(rota, (await criarAutor()).token, corpo)).status).toBe(403)
     expect((await put(rota, (await criarParticipante()).token, corpo)).status).toBe(403)
@@ -176,19 +196,63 @@ describe('Atividade do micromódulo criada pelo autor (RF15)', () => {
   it('só autores do micromódulo ou administradores consultam a atividade de edição', async () => {
     const { autor, micro } = await cenario()
     const rota = `/micromodulos/${micro.id}/atividade`
-    await put(rota, autor.token, { enunciado: 'Enunciado' })
+    await put(rota, autor.token, { enunciado: 'Enunciado', perguntas: perguntas() })
 
     expect((await get(rota, (await criarAutor()).token)).status).toBe(403)
     expect((await get(rota, autor.token)).status).toBe(200)
     expect((await get(rota, (await criarAdmin()).token)).status).toBe(200)
   })
 
-  it('valida o enunciado', async () => {
+  it('valida o enunciado, as perguntas e as alternativas', async () => {
     const { autor, micro } = await cenario()
     const rota = `/micromodulos/${micro.id}/atividade`
+    const invalido = (corpo: unknown) => put(rota, autor.token, corpo)
 
-    expect((await put(rota, autor.token, { enunciado: '   ' })).status).toBe(422)
-    expect((await put(rota, autor.token, { enunciado: 'x'.repeat(5001) })).status).toBe(422)
+    const comAlternativas = (alternativas: unknown) => ({
+      enunciado: 'E',
+      perguntas: [{ enunciado: 'P', alternativas }],
+    })
+
+    expect((await invalido({ enunciado: '   ', perguntas: perguntas() })).status).toBe(422)
+    expect((await invalido({ enunciado: 'x'.repeat(5001), perguntas: perguntas() })).status).toBe(422)
+    // Sem perguntas, e sem alternativas.
+    expect((await invalido({ enunciado: 'E' })).status).toBe(422)
+    expect((await invalido({ enunciado: 'E', perguntas: [] })).status).toBe(422)
+    expect((await invalido(comAlternativas([]))).status).toBe(422)
+    // Com uma alternativa só, com duas corretas, sem feedback e com textos repetidos.
+    expect(
+      (await invalido(comAlternativas([{ texto: 'A', isCorreta: true, feedback: 'f' }]))).status,
+    ).toBe(422)
+    expect(
+      (
+        await invalido(
+          comAlternativas([
+            { texto: 'A', isCorreta: true, feedback: 'f' },
+            { texto: 'B', isCorreta: true, feedback: 'f' },
+          ]),
+        )
+      ).status,
+    ).toBe(422)
+    expect(
+      (
+        await invalido(
+          comAlternativas([
+            { texto: 'A', isCorreta: true },
+            { texto: 'B', isCorreta: false, feedback: 'f' },
+          ]),
+        )
+      ).status,
+    ).toBe(422)
+    expect(
+      (
+        await invalido(
+          comAlternativas([
+            { texto: 'Igual', isCorreta: true, feedback: 'f' },
+            { texto: 'igual', isCorreta: false, feedback: 'f' },
+          ]),
+        )
+      ).status,
+    ).toBe(422)
   })
 
   it('atividade respondida não pode ser alterada nem excluída', async () => {
@@ -196,17 +260,22 @@ describe('Atividade do micromódulo criada pelo autor (RF15)', () => {
     const micro = await criarMicromoduloPublicado(autor.id)
     const participante = await participanteCompleto()
     const rota = `/micromodulos/${micro.id}/atividade`
-    const { body: atividade } = await put(rota, autor.token, { enunciado: 'Enunciado' })
+    const { body: atividade } = await put(rota, autor.token, {
+      enunciado: 'Enunciado',
+      perguntas: perguntas(),
+    })
     await prisma.respostaAtividade.create({
       data: {
-        atividadeId: atividade.id,
+        perguntaId: atividade.perguntas[0].id,
         identidadeLongitudinalId: participante.identidadeId,
-        respostaTexto: 'Resposta',
+        alternativaId: atividade.perguntas[0].alternativas[0].id,
       },
     })
 
     expect((await get(rota, autor.token)).body.possuiRespostas).toBe(true)
-    expect((await put(rota, autor.token, { enunciado: 'Outro' })).status).toBe(409)
+    expect(
+      (await put(rota, autor.token, { enunciado: 'Outro', perguntas: perguntas() })).status,
+    ).toBe(409)
     expect((await del(rota, autor.token)).status).toBe(409)
   })
 
@@ -218,7 +287,10 @@ describe('Atividade do micromódulo criada pelo autor (RF15)', () => {
       data: { identidadeLongitudinalId: participante.identidadeId, micromoduloId: micro.id },
     })
 
-    const r = await put(`/micromodulos/${micro.id}/atividade`, autor.token, { enunciado: 'E' })
+    const r = await put(`/micromodulos/${micro.id}/atividade`, autor.token, {
+      enunciado: 'E',
+      perguntas: perguntas(),
+    })
     expect(r.status).toBe(409)
   })
 
@@ -226,11 +298,20 @@ describe('Atividade do micromódulo criada pelo autor (RF15)', () => {
     const autor = await criarAutor()
     const micro = await criarMicromoduloPublicado(autor.id)
     const participante = await participanteCompleto()
-    await put(`/micromodulos/${micro.id}/atividade`, autor.token, { enunciado: 'Enunciado' })
+    await put(`/micromodulos/${micro.id}/atividade`, autor.token, {
+      enunciado: 'Enunciado',
+      perguntas: perguntas(),
+    })
 
     const r = await get(`/micromodulos/${micro.id}/atividade`, participante.token)
     expect(r.status).toBe(200)
-    expect(r.body.atividade).toEqual({ enunciado: 'Enunciado', obrigatoria: true })
+    expect(r.body.atividade.enunciado).toBe('Enunciado')
+    expect(r.body.atividade.obrigatoria).toBe(true)
+    // O participante recebe as alternativas sem o gabarito nem o feedback.
+    expect(r.body.atividade.perguntas[0].alternativas).toEqual([
+      { id: expect.any(String), texto: expect.any(String) },
+      { id: expect.any(String), texto: expect.any(String) },
+    ])
     expect(r.body.possuiRespostas).toBeUndefined()
   })
 })

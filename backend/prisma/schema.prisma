@@ -241,27 +241,66 @@ model Atividade {
   id            String  @id @default(uuid()) @db.Uuid
   micromoduloId String  @unique @map("micromodulo_id") @db.Uuid
   obrigatoria   Boolean @default(true)
+  /// Situação apresentada ao participante, comum a todas as perguntas.
   enunciado     String  @db.Text
+  /// Texto mostrado depois de todas as perguntas respondidas.
+  mensagemConclusao String? @map("mensagem_conclusao") @db.Text
 
-  micromodulo Micromodulo         @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
-  respostas   RespostaAtividade[]
+  micromodulo Micromodulo        @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  perguntas   PerguntaAtividade[]
 
   @@map("atividades")
+}
+
+/// Perguntas da atividade prática. O piloto usa duas, mas o modelo não limita:
+/// o enunciado da atividade descreve a situação e cada pergunta trata de um ponto.
+model PerguntaAtividade {
+  id          String @id @default(uuid()) @db.Uuid
+  atividadeId String @map("atividade_id") @db.Uuid
+  ordem       Int
+  enunciado   String @db.Text
+
+  atividade    Atividade              @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  alternativas AlternativaAtividade[]
+  respostas    RespostaAtividade[]
+
+  @@unique([atividadeId, ordem])
+  @@map("perguntas_atividade")
+}
+
+/// Alternativas de uma pergunta da atividade (escolha única, com gabarito).
+/// Cada alternativa tem o próprio texto de retorno, mostrado depois da escolha:
+/// é o feedback imediato que explica a decisão (RF15).
+model AlternativaAtividade {
+  id         String  @id @default(uuid()) @db.Uuid
+  perguntaId String  @map("pergunta_id") @db.Uuid
+  texto      String  @db.Text
+  isCorreta  Boolean @map("is_correta")
+  feedback   String  @db.Text
+
+  pergunta  PerguntaAtividade   @relation(fields: [perguntaId], references: [id], onDelete: Cascade)
+  respostas RespostaAtividade[]
+
+  @@index([perguntaId])
+  @@map("alternativas_atividade")
 }
 
 /// Resposta do participante à atividade de aprendizagem.
 model RespostaAtividade {
   id                       String    @id @default(uuid()) @db.Uuid
   identidadeLongitudinalId String    @map("identidade_longitudinal_id") @db.Uuid
-  atividadeId              String    @map("atividade_id") @db.Uuid
-  respostaTexto            String?   @map("resposta_texto") @db.Text
+  perguntaId               String    @map("pergunta_id") @db.Uuid
+  /// Alternativa escolhida pelo participante.
+  alternativaId            String    @map("alternativa_id") @db.Uuid
+  /// O feedback mostrado na hora, guardado como estava quando a resposta foi dada.
   feedbackGerado           String?   @map("feedback_gerado") @db.Text
   dataResposta             DateTime? @map("data_resposta") @db.Timestamp(6)
 
-  identidade IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
-  atividade  Atividade              @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  identidade  IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
+  pergunta    PerguntaAtividade      @relation(fields: [perguntaId], references: [id], onDelete: Cascade)
+  alternativa AlternativaAtividade   @relation(fields: [alternativaId], references: [id], onDelete: Cascade)
 
-  @@unique([atividadeId, identidadeLongitudinalId])
+  @@unique([perguntaId, identidadeLongitudinalId])
   @@map("respostas_atividades")
 }
 

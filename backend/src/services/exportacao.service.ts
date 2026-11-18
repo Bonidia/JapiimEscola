@@ -206,6 +206,64 @@ export async function exportarTentativas(filtros: ExportacaoQuery): Promise<Conj
   }
 }
 
+// RF15/RF18 — respostas da atividade prática. Uma linha por participante e
+// pergunta, com a alternativa escolhida e se ela era a correta.
+export async function exportarAtividades(filtros: ExportacaoQuery): Promise<ConjuntoExportado> {
+  const { micromoduloId, de, ate } = filtros
+  const periodo: Prisma.DateTimeNullableFilter = {}
+  if (de) periodo.gte = inicioDoDiaBrasilia(de)
+  if (ate) periodo.lt = inicioDoDiaBrasilia(diaSeguinte(ate))
+
+  const respostas = await prisma.respostaAtividade.findMany({
+    where: {
+      ...(micromoduloId ? { pergunta: { atividade: { micromoduloId } } } : {}),
+      ...(de || ate ? { dataResposta: periodo } : {}),
+    },
+    orderBy: { dataResposta: 'asc' },
+    select: {
+      dataResposta: true,
+      identidade: identidadeExportada,
+      pergunta: {
+        select: {
+          id: true,
+          ordem: true,
+          atividade: {
+            select: { obrigatoria: true, micromodulo: { select: { id: true, titulo: true } } },
+          },
+        },
+      },
+      alternativa: { select: { id: true, texto: true, isCorreta: true } },
+    },
+  })
+
+  return {
+    colunas: [
+      ...colunasPerfil,
+      'micromodulo_id',
+      'micromodulo_titulo',
+      'atividade_obrigatoria',
+      'pergunta_id',
+      'pergunta_ordem',
+      'alternativa_id',
+      'alternativa_texto',
+      'acertou',
+      'data_resposta',
+    ],
+    linhas: respostas.map((resposta) => ({
+      ...perfil(resposta.identidade),
+      micromodulo_id: resposta.pergunta.atividade.micromodulo.id,
+      micromodulo_titulo: resposta.pergunta.atividade.micromodulo.titulo,
+      atividade_obrigatoria: resposta.pergunta.atividade.obrigatoria,
+      pergunta_id: resposta.pergunta.id,
+      pergunta_ordem: resposta.pergunta.ordem,
+      alternativa_id: resposta.alternativa.id,
+      alternativa_texto: resposta.alternativa.texto,
+      acertou: resposta.alternativa.isCorreta,
+      data_resposta: dataIso(resposta.dataResposta),
+    })),
+  }
+}
+
 interface ResultadoParcial {
   identidadeId: string
   micromoduloId: string

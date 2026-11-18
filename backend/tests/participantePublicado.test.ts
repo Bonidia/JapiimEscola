@@ -18,7 +18,24 @@ async function micromodulo(status: string) {
       { micromoduloId: micro.id, tipo: 'AVALIACAO_FINAL' },
     ],
   })
-  await prisma.atividade.create({ data: { micromoduloId: micro.id, enunciado: 'Enunciado' } })
+  await prisma.atividade.create({
+    data: {
+      micromoduloId: micro.id,
+      enunciado: 'Enunciado',
+      perguntas: {
+        create: {
+          ordem: 1,
+          enunciado: 'Pergunta',
+          alternativas: {
+            create: [
+              { texto: 'Primeira', isCorreta: true, feedback: 'Retorno da primeira.' },
+              { texto: 'Segunda', isCorreta: false, feedback: 'Retorno da segunda.' },
+            ],
+          },
+        },
+      },
+    },
+  })
   const questao = await prisma.questao.create({
     data: {
       micromoduloId: micro.id,
@@ -72,7 +89,11 @@ describe('Jornada do participante só em micromódulo publicado (RF10)', () => {
         await get(`${base}/avaliacao`, token),
         await post(`${base}/avaliacao`, token, { respostas }),
         await get(`${base}/atividade`, token),
-        await post(`${base}/atividade/respostas`, token, { respostaTexto: 'Resposta' }),
+        // Os ids são válidos no formato, então o 404 vem da visibilidade, não da validação.
+        await post(`${base}/atividade/respostas`, token, {
+          perguntaId: micro.questao.id,
+          alternativaId: micro.questao.id,
+        }),
         await get(`/me/micromodulos/${micro.id}/progresso`, token),
         await post(`/me/micromodulos/${micro.id}/unidades/${micro.unidadeId}/concluir`, token),
       ]

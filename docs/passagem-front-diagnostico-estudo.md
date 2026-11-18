@@ -159,7 +159,7 @@ Fontes em `backend/src`: `routes/me.routes.ts`,
 | `GET /me/micromodulos/:id/progresso` | 200 `{ micromodulo, totalUnidades, unidadesConcluidas, percentualProgresso, unidadeRetomada: { id, ordem } ou null, atividade: { id, obrigatoria, respondida } ou null, concluido }`; 403 sem identidade, 404 módulo inexistente, 422 UUID inválido |
 | `POST /me/micromodulos/:id/unidades/:unidadeId/concluir` | Sem corpo; 200 mesma visão de progresso; 409 diagnóstico pendente ou tentativa de pular unidade; 404 módulo/unidade incompatível; conclusão repetida é idempotente |
 | `GET /micromodulos/:id/atividade` | 200 `{ atividade: { enunciado, obrigatoria }, requisitos, liberada, resposta }`; 404 específico `Este micromódulo não possui atividade.` vira ausência; demais erros são preservados |
-| `POST /micromodulos/:id/atividade/respostas` | `{ respostaTexto }` → feedback/data/atualizado; 409 diagnóstico ou unidades pendentes. Comportamento existente preservado |
+| `POST /micromodulos/:id/atividade/respostas` | `{ perguntaId, alternativaId }` → `feedbackGerado` (o texto da alternativa escolhida), `acertou`, `atividadeConcluida`, `dataResposta`, `atualizado`; 409 diagnóstico ou unidades pendentes |
 
 A fonte do progresso são as unidades concluídas, não a posição do player. O
 backend devolve a primeira unidade não concluída como `unidadeRetomada`. O player

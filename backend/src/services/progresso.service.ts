@@ -30,7 +30,9 @@ async function carregarMicromodulo(micromoduloId: string) {
         orderBy: { ordem: 'asc' },
         select: { id: true, ordem: true, tipoConteudo: true },
       },
-      atividade: { select: { id: true, obrigatoria: true } },
+      atividade: {
+        select: { id: true, obrigatoria: true, _count: { select: { perguntas: true } } },
+      },
     },
   })
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
@@ -53,17 +55,19 @@ async function calcularVisao(identidadeId: string, micromodulo: Micromodulo) {
   })
   const concluidas = new Set(conclusoes.map((c) => c.unidadeConteudoId))
 
+  // RF15 — a atividade só conta como respondida quando todas as suas perguntas
+  // foram respondidas; uma atividade sem perguntas nunca fica concluída.
   const atividade = micromodulo.atividade
-  const atividadeRespondida = atividade
-    ? (await prisma.respostaAtividade.findUnique({
+  const respondidas = atividade
+    ? await prisma.respostaAtividade.count({
         where: {
-          atividadeId_identidadeLongitudinalId: {
-            atividadeId: atividade.id,
-            identidadeLongitudinalId: identidadeId,
-          },
+          identidadeLongitudinalId: identidadeId,
+          pergunta: { atividadeId: atividade.id },
         },
-        select: { id: true },
-      })) !== null
+      })
+    : 0
+  const atividadeRespondida = atividade
+    ? atividade._count.perguntas > 0 && respondidas === atividade._count.perguntas
     : false
 
   const total = unidades.length
