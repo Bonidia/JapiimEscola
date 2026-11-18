@@ -39,6 +39,6 @@ export async function patchSituacaoUsuario(request: Request, response: Response)
 }
 
 export async function postConvite(request: Request, response: Response) {
-  const resultado = await convidarUsuario(request.body)
+  const resultado = await convidarUsuario(request.user!.id, request.body)
   response.status(201).json(resultado)
 }

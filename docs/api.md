@@ -88,7 +88,7 @@ Formações e micromódulos têm `status`: `RASCUNHO`, `EM_REVISAO` ou `PUBLICAD
 
 | Método e rota | Perfis | Descrição |
 |---|---|---|
-| `GET /micromodulos` | todos | Lista por título, com `totalUnidades` e `totalFormacoes` |
+| `GET /micromodulos` | todos | Lista por título, com `totalUnidades`, `totalFormacoes` e, para autor/admin, `autores` **(TL16)** |
 | `GET /micromodulos/:id` | todos | Micromódulo com unidades, formações e (para autor/admin) autores |
 | `POST /micromodulos` | AUTOR, ADMIN | Cria o micromódulo → 201. Quem cria vira autor **(RF22)** |
 | `PATCH /micromodulos/:id` | autores do micromódulo, ADMIN | Atualiza título e/ou duração |
@@ -350,3 +350,53 @@ Query:
 - Em `respostas`, `unidade_conteudo_id` e `unidade_ordem` indicam a unidade de conteúdo avaliada pela questão, para calcular acertos por conteúdo **(RF18)**. Ficam vazias quando a questão não está ligada a uma unidade.
 - O CSV usa UTF-8 com BOM, para abrir corretamente no Excel.
 - A resposta usa `Cache-Control: no-store`.
+- Cada exportação fica registrada na auditoria (ver abaixo).
+
+---
+
+## Painel e auditoria do administrador
+
+Rotas `GET /admin/painel` e `GET /admin/auditoria`. **Somente ADMIN.**
+
+**Painel (TL15)** — só contagens operacionais, sem dados individuais nem de desempenho:
+
+```json
+{
+  "formacoes": { "total": 2, "porEstado": { "RASCUNHO": 1, "EM_REVISAO": 0, "PUBLICADO": 1 } },
+  "micromodulos": { "total": 2, "porEstado": { "RASCUNHO": 0, "EM_REVISAO": 1, "PUBLICADO": 1 } },
+  "participantes": { "total": 3, "ativos": 2, "porCategoria": { "EDUCADOR": 2, "ESTUDANTE": 1, "OUTRO": 0 } },
+  "certificados": { "total": 1, "porTipo": { "APROVACAO": 1, "PARTICIPACAO": 0 } }
+}
+```
+
+**Auditoria (seção 2.3)** — acessos sensíveis registrados, do mais recente ao mais antigo:
+
+| `acao` | Quando | `detalhe` |
+|---|---|---|
+| `EXPORTACAO_DADOS` | Exportação de dados de pesquisa | Conjunto, filtros e número de linhas (JSON) |
+| `ALTERACAO_PERFIL` | Mudança de perfil de uma conta | `AUTOR -> ADMINISTRADOR` |
+| `ALTERACAO_SITUACAO` | Bloqueio ou desbloqueio | `bloqueio` ou `desbloqueio` |
+| `CONVITE_USUARIO` | Convite de autor ou administrador | Perfil convidado |
+
+Query: `acao`, `usuarioId` (registros em que a conta agiu ou foi alvo), `pagina` (padrão 1) e `porPagina` (1 a 100, padrão 20).
+
+```json
+{
+  "itens": [
+    {
+      "id": "…",
+      "acao": "ALTERACAO_SITUACAO",
+      "detalhe": "bloqueio",
+      "registradoEm": "…",
+      "usuario": { "id": "…", "nomeCompleto": "…" },
+      "usuarioAlvo": { "id": "…", "nomeCompleto": "…" }
+    }
+  ],
+  "total": 1,
+  "pagina": 1,
+  "porPagina": 20
+}
+```
+
+- Operações recusadas ou sem efeito (por exemplo, repetir o perfil atual) não geram registro.
+- O registro permanece se as contas envolvidas forem excluídas; `usuario` ou `usuarioAlvo` ficam `null`.
