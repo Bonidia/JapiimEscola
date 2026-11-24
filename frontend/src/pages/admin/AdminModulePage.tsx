@@ -7,6 +7,7 @@ import type { Micromodulo, Unidade } from '../../lib/types'
 import { Carregando, Erro } from '../../components/Feedback'
 import AdminShell from './AdminShell'
 import QuestaoEditor from './QuestaoEditor'
+import AtividadeEditor from './AtividadeEditor'
 
 const TIPOS: Unidade['tipoConteudo'][] = ['TEXTO', 'IMAGEM', 'SLIDE', 'VIDEO']
 
@@ -205,7 +206,10 @@ function AdminModulePage() {
       </div>
 
       {id && data && (
-        <QuestaoEditor micromoduloId={id} unidades={data.unidadesConteudo} />
+        <>
+          <QuestaoEditor micromoduloId={id} unidades={data.unidadesConteudo} />
+          <AtividadeEditor micromoduloId={id} />
+        </>
       )}
     </AdminShell>
   )
