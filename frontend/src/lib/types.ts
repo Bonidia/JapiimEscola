@@ -67,6 +67,7 @@ export interface Micromodulo extends MicromoduloResumo {
 }
 
 export interface MicromoduloLista extends MicromoduloResumo {
+  status?: 'RASCUNHO' | 'EM_REVISAO' | 'PUBLICADO'
   totalUnidades: number
   totalFormacoes: number
 }
@@ -75,6 +76,7 @@ export interface Formacao {
   id: string
   titulo: string
   descricao: string | null
+  status?: 'RASCUNHO' | 'EM_REVISAO' | 'PUBLICADO'
   totalMicromodulos?: number
   micromodulos?: (MicromoduloResumo & { ordem: number })[]
 }

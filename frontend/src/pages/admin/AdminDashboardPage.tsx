@@ -26,7 +26,10 @@ function AdminDashboardPage() {
           <span className="eyebrow">Gestão do sistema</span>
           <h1 style={{ fontSize: 'clamp(2rem,5vw,3.3rem)' }}>Visão geral</h1>
         </div>
-        <Link className="btn btn-primary" to="/admin/modulo">Novo micromódulo</Link>
+        <div style={{ display: 'flex', gap: '.75rem', flexWrap: 'wrap' }}>
+          <Link className="btn btn-secondary" to="/admin/formacoes">Gerenciar formações</Link>
+          <Link className="btn btn-primary" to="/admin/modulo">Novo micromódulo</Link>
+        </div>
       </div>
 
       {loading && <Carregando />}
