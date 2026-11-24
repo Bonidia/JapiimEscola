@@ -51,7 +51,9 @@ export default function QuestaoEditor({ micromoduloId, unidades }: Props) {
   }
 
   useEffect(() => {
-    void carregarQuestoes()
+    void (async () => {
+      await carregarQuestoes()
+    })()
   }, [micromoduloId])
 
   function limparFormulario() {
