@@ -7,12 +7,14 @@ import { exportacaoParamSchema, exportacaoQuerySchema } from '../schemas/exporta
 import {
   exportarRespostas,
   exportarTentativas,
+  exportarAtividades,
   exportarResultados,
 } from '../services/exportacao.service.js'
 
 const geradores = {
   respostas: exportarRespostas,
   tentativas: exportarTentativas,
+  atividades: exportarAtividades,
   resultados: exportarResultados,
 }
 
