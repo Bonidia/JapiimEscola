@@ -11,7 +11,10 @@ export default defineConfig({
     fileParallelism: false,
     // Mesmo comportamento do ambiente local: sem SMTP, o token de recuperação e o
     // de convite voltam na resposta, o que permite testar esses fluxos.
-    env: { NODE_ENV: 'development', SMTP_HOST: '' },
+    // O limite por IP das rotas de autenticação fica alto na suíte: os testes
+    // criam muitas contas e fazem muitos logins. O limite em si tem teste próprio,
+    // que sobe uma instância da API com o valor baixo.
+    env: { NODE_ENV: 'development', SMTP_HOST: '', RATE_LIMIT_AUTH_MAX: '100000' },
     testTimeout: 20_000,
     hookTimeout: 120_000,
   },

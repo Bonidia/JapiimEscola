@@ -11,6 +11,13 @@ Referência das rotas de catálogo (formações, micromódulos, unidades de cont
 - **Corpo:** JSON (`Content-Type: application/json`). Os identificadores são UUID.
 - **Perfis:** `PARTICIPANTE`, `AUTOR` e `ADMINISTRADOR`. Cada rota indica quem pode usá-la.
 
+### Acesso do navegador e limites
+
+- **CORS:** só as origens listadas podem chamar a API pelo navegador. Por padrão vale a do front (`APP_URL`); `CORS_ORIGINS` aceita uma lista separada por vírgula, para o front servido em mais de um domínio. Chamadas sem `Origin` (servidor a servidor, `curl`) não passam por essa verificação.
+- **Cabeçalhos de segurança:** o `helmet` responde com `X-Content-Type-Options`, `X-Frame-Options`, HSTS e afins, e remove o `X-Powered-By`.
+- **Limite por IP (429):** `POST /auth/register`, `/auth/login`, `/auth/forgot-password` e `/auth/reset-password` aceitam no máximo `RATE_LIMIT_AUTH_MAX` tentativas (padrão 10) por `RATE_LIMIT_AUTH_WINDOW_MS` (padrão 15 min). `POST /auth/logout` não entra no limite. Excedido, a resposta é `429` com `{ "message": "Muitas tentativas. Tente novamente em alguns minutos." }`.
+- **Atrás de proxy:** em produção, com a API atrás de um proxy HTTPS, defina `TRUST_PROXY=true` para o limite contar o IP real do cliente, e não o do proxy.
+
 ### Erros
 
 Todos os erros têm o mesmo formato:
@@ -28,6 +35,7 @@ Todos os erros têm o mesmo formato:
 | 403 | Perfil sem permissão, autor que não é autor do micromódulo, conta bloqueada ou participante sem o diagnóstico do micromódulo |
 | 404 | Recurso inexistente — ou, para o participante, conteúdo não publicado |
 | 409 | Conflito com regras de negócio (posição ocupada, e-mail em uso, item em uso etc.) |
+| 429 | Limite de tentativas por IP nas rotas de autenticação |
 | 422 | Corpo, parâmetro ou query inválidos |
 
 ### Estados editoriais (RF22)
