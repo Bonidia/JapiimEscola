@@ -6,6 +6,7 @@ import { useToast } from '../../context/toast-context'
 import type { Micromodulo, Unidade } from '../../lib/types'
 import { Carregando, Erro } from '../../components/Feedback'
 import AdminShell from './AdminShell'
+import QuestaoEditor from './QuestaoEditor'
 
 const TIPOS: Unidade['tipoConteudo'][] = ['TEXTO', 'IMAGEM', 'SLIDE', 'VIDEO']
 
@@ -198,12 +199,14 @@ function AdminModulePage() {
                 {editando && <button className="btn btn-secondary" type="button" onClick={limparUnidade}>Cancelar</button>}
               </div>
             </form>
-            <p className="prototype-note">
-              Diagnóstico, avaliação, questões e atividade já existem no back, mas ainda não têm tela de edição aqui.
-            </p>
+
           </aside>
         )}
       </div>
+
+      {id && data && (
+        <QuestaoEditor micromoduloId={id} unidades={data.unidadesConteudo} />
+      )}
     </AdminShell>
   )
 }
