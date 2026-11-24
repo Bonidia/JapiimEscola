@@ -22,28 +22,35 @@ export default function AtividadeEditor({ micromoduloId }: Props) {
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
 
-  async function carregarAtividade() {
-    setCarregando(true)
-    setErro('')
-    try {
-      const resultado = await api<AtividadeAdmin>(`/micromodulos/${micromoduloId}/atividade`)
-      setAtividade(resultado)
-      setEnunciado(resultado.enunciado)
-    } catch (e) {
-      // O back retorna 404 quando o micromódulo ainda não possui atividade.
-      if (e instanceof ApiError && e.status === 404) {
-        setAtividade(null)
-        setEnunciado('')
-      } else {
-        setErro(e instanceof Error ? e.message : 'Não foi possível carregar a atividade.')
-      }
-    } finally {
-      setCarregando(false)
-    }
-  }
-
   useEffect(() => {
-    void carregarAtividade()
+    let ativo = true
+
+    void (async () => {
+      setCarregando(true)
+      setErro('')
+      try {
+        const resultado = await api<AtividadeAdmin>(`/micromodulos/${micromoduloId}/atividade`)
+        if (!ativo) return
+        setAtividade(resultado)
+        setEnunciado(resultado.enunciado)
+      } catch (e) {
+        if (!ativo) return
+        // O back retorna 404 quando o micromódulo ainda não possui atividade.
+        if (e instanceof ApiError && e.status === 404) {
+          setAtividade(null)
+          setEnunciado('')
+        } else {
+          setErro(e instanceof Error ? e.message : 'Não foi possível carregar a atividade.')
+        }
+      } finally {
+        if (ativo) setCarregando(false)
+      }
+    })()
+
+    // Troca de micromódulo durante a busca: a resposta antiga é descartada.
+    return () => {
+      ativo = false
+    }
   }, [micromoduloId])
 
   async function salvar(e: FormEvent) {
