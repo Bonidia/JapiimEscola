@@ -78,7 +78,9 @@ Na primeira execução, **29 dos 50 cadastros falharam** com erro 500 (`P2028`, 
 
 O cadastro grava a conta, o participante e a identidade longitudinal numa transação. O Prisma espera no máximo 2 s para iniciar uma transação. Com 50 cadastros chegando juntos, o hash das senhas com bcrypt, executado no próprio processo da API, ocupou o processo por vários segundos, e as transações estouraram esse prazo.
 
-**Correção:** os limites das transações do Prisma passaram a 10 s para iniciar e 15 s para concluir, em `src/lib/prisma.ts`. Isso vale para todas as transações da aplicação.
+**Correção:** o cenário de carga passa a usar limites maiores de transação — 10 s para iniciar e 15 s para concluir. O `carga/servidor.ts` define `PRISMA_TRANSACTION_TIMEOUT_MS=15000` antes de subir a API, e o `src/lib/prisma.ts` só aplica os limites quando essa variável existe. **Em produção vale o padrão do Prisma.**
+
+Esperar mais não desbloqueia o processo mais cedo: apenas prolonga o tempo em que a conexão fica presa a uma transação parada, o que aproxima o pool do esgotamento. A causa real é o `bcryptjs` ser JavaScript puro e ocupar o event loop em vez de uma thread separada — por isso a troca pela biblioteca nativa `bcrypt`, ou a redução do custo do hash, segue como pendência abaixo.
 
 ### Depois da correção
 
