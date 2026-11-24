@@ -15,6 +15,7 @@ import CertificatesPage from './pages/CertificatesPage'
 import ValidatePage from './pages/ValidatePage'
 import AdminDashboardPage from './pages/admin/AdminDashboardPage'
 import AdminModulePage from './pages/admin/AdminModulePage'
+import AdminFormacoesPage from './pages/admin/AdminFormacoesPage'
 import AdminDataPage from './pages/admin/AdminDataPage'
 import AdminUsersPage from './pages/admin/AdminUsersPage'
 
@@ -48,6 +49,8 @@ function App() {
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/admin/modulo" element={<AdminModulePage />} />
           <Route path="/admin/modulo/:id" element={<AdminModulePage />} />
+          <Route path="/admin/formacoes" element={<AdminFormacoesPage />} />
+          <Route path="/admin/formacoes/:id" element={<AdminFormacoesPage />} />
         </Route>
         {/* Exportação: só administrador (regra do back) */}
         <Route element={<RequireAuth perfis={['ADMINISTRADOR']} />}>
