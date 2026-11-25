@@ -10,4 +10,10 @@ process.env.DATABASE_URL = urlDoBancoDeCarga()
 // hash ocupar o processo, e está registrada como pendência em docs/teste-carga.md.
 process.env.PRISMA_TRANSACTION_TIMEOUT_MS ??= '15000'
 
+// Todos os participantes virtuais saem do mesmo IP, e cada um faz cadastro e login.
+// O limite por IP das rotas de autenticação (RNF05) é feito para barrar força bruta
+// de um mesmo cliente, não para simular 50 pessoas: aqui ele passa a comportar o
+// cenário. Em produção, cada participante tem o próprio IP e o limite padrão vale.
+process.env.RATE_LIMIT_AUTH_MAX ??= '1000'
+
 await import('../src/server.js')

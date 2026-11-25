@@ -105,11 +105,14 @@ async function participante(i) {
   }
   await chamar('11 progresso', 'GET', `/me/micromodulos/${micromoduloId}/progresso`, opcoes)
 
-  await chamar('12 atividade', 'GET', `${micro}/atividade`, opcoes)
-  await chamar('13 atividade (resposta)', 'POST', `${micro}/atividade/respostas`, {
-    token,
-    corpo: { respostaTexto: 'Planeje uma aula de 50 minutos sobre frações para o 6º ano.' },
-  })
+  const { atividade } = await chamar('12 atividade', 'GET', `${micro}/atividade`, opcoes)
+  // Uma resposta por pergunta, escolhendo a primeira alternativa apresentada.
+  for (const pergunta of atividade.perguntas) {
+    await chamar('13 atividade (resposta)', 'POST', `${micro}/atividade/respostas`, {
+      token,
+      corpo: { perguntaId: pergunta.id, alternativaId: pergunta.alternativas[0].id },
+    })
+  }
 
   const avaliacao = await chamar(
     '14 avaliação final (questões)',
