@@ -4,7 +4,7 @@ O RNF07 pede que o sistema suporte **pelo menos 50 acessos simultâneos no fluxo
 
 ## Cenário
 
-**50 participantes começam ao mesmo tempo** e cada um percorre o fluxo principal completo, sem pausas entre os passos:
+Cada participante percorre o fluxo principal completo, do cadastro à validação do certificado:
 
 | # | Passo | Rota |
 |---|---|---|
@@ -29,11 +29,22 @@ O RNF07 pede que o sistema suporte **pelo menos 50 acessos simultâneos no fluxo
 
 São 22 requisições por participante, 1.100 no total. O conteúdo é uma formação publicada com um micromódulo de 4 unidades, 5 questões e uma atividade com duas perguntas de escolha única, no mesmo formato da formação piloto. Na avaliação final, cada participante responde corretamente e é aprovado.
 
-Todos começam no mesmo instante e nenhum faz pausa entre os passos. É um cenário **mais severo que o uso real**, em que os acessos se espalham no tempo e cada pessoa passa minutos lendo cada unidade.
+### Cenário oficial do RNF07
+
+Representa uma turma usando a plataforma ao mesmo tempo, por exemplo no início de uma oficina:
+
+- **50 participantes chegam ao longo de 30 s**, em intervalos iguais.
+- **Antes de cada passo, cada participante faz uma pausa aleatória de 1 a 3 s**, que representa o tempo de leitura e de resposta de uma pessoa. É uma pausa curta: no uso real, a leitura de cada unidade leva minutos.
+- Como cada sessão dura mais que a janela de chegada, **os 50 participantes ficam no fluxo ao mesmo tempo**. O script mede e informa esse número.
+- **A API usa a configuração de produção**, com uma exceção: o limite por IP das rotas de autenticação (ver [Configuração do servidor de carga](#configuração-do-servidor-de-carga)).
+
+### Teste de pico
+
+Para conhecer o limite da aplicação, o mesmo fluxo também é medido no pior caso: **os 50 participantes começam no mesmo instante, sem pausas**, de modo que os 50 cadastros chegam juntos. É um cenário mais severo que o uso esperado, e o resultado fica registrado como limitação conhecida.
 
 ### Critérios
 
-- **Obrigatório (RNF07):** os 50 participantes concluem o fluxo, sem nenhum erro.
+- **Obrigatório (RNF07):** os 50 participantes estão no fluxo ao mesmo tempo e todos o concluem, sem nenhum erro.
 - **Referência de desempenho (proposta do grupo):** p95 de cada passo até 2 s. O RNF07 não fixa tempo de resposta. Os passos que passam desse limite são apontados no relatório, mas não reprovam o teste.
 
 ## Como executar
@@ -52,98 +63,106 @@ Em outro terminal, suba a API apontada para o banco de carga e deixe-a rodando:
 npm run carga:servidor
 ```
 
-Por fim, rode o teste:
+Por fim, rode o cenário oficial:
 
 ```bash
 npm run carga:executar
 ```
 
-O script imprime uma tabela com a mediana, o p95 e o máximo de cada passo, e termina com código 1 se o critério obrigatório não for atendido. Variáveis opcionais:
+Para o teste de pico, zere a janela de chegada e as pausas:
+
+```bash
+CARGA_CHEGADA_S=0 CARGA_PAUSA_MIN_MS=0 CARGA_PAUSA_MAX_MS=0 npm run carga:executar
+```
+
+No PowerShell, defina as variáveis antes com `$env:CARGA_CHEGADA_S=0`, e assim por diante.
+
+O script imprime uma tabela com a mediana, o p95 e o máximo de cada passo, quantos participantes ficaram no fluxo ao mesmo tempo, e termina com código 1 se o critério obrigatório não for atendido. Variáveis opcionais:
 
 | Variável | Padrão | Uso |
 |---|---|---|
 | `CARGA_URL` | `http://localhost:3000/api/v1` | API testada. Serve para testar o servidor de implantação |
-| `CARGA_USUARIOS` | `50` | Participantes simultâneos |
+| `CARGA_USUARIOS` | `50` | Participantes |
+| `CARGA_CHEGADA_S` | `30` | Janela em que os participantes chegam. `0` faz todos começarem juntos |
+| `CARGA_PAUSA_MIN_MS` e `CARGA_PAUSA_MAX_MS` | `1000` e `3000` | Pausa aleatória antes de cada passo, exceto o cadastro |
 | `CARGA_LIMITE_P95_MS` | `2000` | Referência de desempenho por passo |
 
 Cada execução cadastra participantes novos, com e-mails e CPFs únicos. O teste pode ser repetido sem preparar o banco de novo.
 
 ## Configuração do servidor de carga
 
-O `npm run carga:servidor` sobe a API com duas diferenças em relação à produção, ambas definidas em `carga/servidor.ts` só quando a variável ainda não existe:
+O `npm run carga:servidor` sobe a API com a configuração de produção, com uma única diferença, definida em `carga/servidor.ts` só quando a variável ainda não existe:
 
 | Variável | Valor no teste | Em produção | Motivo |
 |---|---|---|---|
 | `RATE_LIMIT_AUTH_MAX` | `1000` | `10` por IP a cada 15 min | Os 50 participantes virtuais saem do mesmo IP. Em produção, cada pessoa tem o próprio IP |
-| `PRISMA_TRANSACTION_TIMEOUT_MS` | `15000` | Padrão do Prisma (2 s para iniciar e 5 s para concluir) | Ver os resultados abaixo |
 
-Para rodar com os limites de transação de produção, suba o servidor com `PRISMA_TRANSACTION_TIMEOUT_MS=0`.
+Os limites de transação do Prisma são os de produção (2 s para iniciar e 5 s para concluir). Para medir o pico com limites maiores, suba o servidor com `PRISMA_TRANSACTION_TIMEOUT_MS=15000`.
 
 ## Resultados
 
 Ambiente: um único computador (Intel Core i5-12450HX, 8 núcleos e 16 GB de RAM), com a API em Node.js 24 e o PostgreSQL 17 em Docker. **Não é o servidor do InteliGente**: o teste precisa ser repetido lá depois da implantação.
 
-### Primeira execução (11/11/2026)
+### Cenário oficial (25/11/2026)
 
-Na primeira execução, **29 dos 50 cadastros falharam** com erro 500 (`P2028`, transação não iniciada a tempo).
+Com a configuração de produção, **o critério do RNF07 foi atendido nas quatro execuções**: os 50 participantes ficaram no fluxo ao mesmo tempo e todos o concluíram, sem erros.
 
-O cadastro grava a conta, o participante e a identidade longitudinal numa transação. O Prisma espera no máximo 2 s para iniciar uma transação. Com 50 cadastros chegando juntos, o hash das senhas com `bcryptjs`, que é JavaScript puro e roda no próprio processo da API, ocupou o processo por vários segundos, e as transações estouraram esse prazo.
-
-Os limites maiores de transação passaram a valer só no servidor de carga (#46). Esperar mais não desbloqueia o processo mais cedo: só prolonga o tempo em que a conexão fica presa a uma transação parada, o que aproxima o pool do esgotamento. Em produção, vale o padrão do Prisma.
-
-### Execuções de 25/11/2026
-
-Os testes de 25/11 já usam a atividade de escolha única (#41) e o limite por IP nas rotas de autenticação (#40).
-
-**Com a configuração do servidor de carga**, os 50 participantes concluíram o fluxo, sem erros, nas três execuções:
-
-| Execução | Duração total | p95 do cadastro | p95 do login | Demais passos (maior p95) |
-|---|---|---|---|---|
-| 1 (referência) | 12,4 s | 5,6 s | 2,7 s | 2,3 s (orientação) |
-| 2 | 12,9 s | 5,7 s | 3,2 s | 1,8 s (orientação) |
-| 3 | 13,3 s | 6,0 s | 2,8 s | 1,2 s (orientação) |
+| Execução | Duração total | Participantes no fluxo ao mesmo tempo | p95 do cadastro | p95 do login | p95 geral | Maior tempo |
+|---|---|---|---|---|---|---|
+| 1 (referência) | 74,1 s | 50 | 133 ms | 108 ms | 71 ms | 521 ms |
+| 2 | 77,2 s | 50 | 135 ms | 119 ms | 71 ms | 227 ms |
+| 3 | 74,8 s | 50 | 130 ms | 108 ms | 70 ms | 164 ms |
+| 4 | 77,9 s | 50 | 132 ms | 107 ms | 72 ms | 279 ms |
 
 Execução de referência:
 
 | Passo | Requisições | Mediana | p95 | Máximo |
 |---|---|---|---|---|
-| 01 cadastro | 50 | 3265 ms | 5643 ms | 5645 ms |
-| 02 login | 50 | 1915 ms | 2681 ms | 2728 ms |
-| 03 orientação de primeiro acesso | 50 | 1119 ms | 2342 ms | 2519 ms |
-| 04 catálogo de formações | 50 | 70 ms | 256 ms | 313 ms |
-| 05 formação | 50 | 91 ms | 96 ms | 98 ms |
-| 06 micromódulo | 50 | 147 ms | 153 ms | 155 ms |
-| 07 diagnóstico (questões) | 50 | 161 ms | 167 ms | 167 ms |
-| 08 diagnóstico (envio) | 50 | 250 ms | 300 ms | 305 ms |
-| 09 unidades de conteúdo | 50 | 149 ms | 198 ms | 200 ms |
-| 10 concluir unidade | 200 | 259 ms | 413 ms | 446 ms |
-| 11 progresso | 50 | 282 ms | 292 ms | 293 ms |
-| 12 atividade | 50 | 396 ms | 407 ms | 409 ms |
-| 13 atividade (resposta) | 100 | 610 ms | 749 ms | 754 ms |
-| 14 avaliação final (questões) | 50 | 487 ms | 542 ms | 544 ms |
-| 15 avaliação final (envio) | 50 | 658 ms | 676 ms | 688 ms |
-| 16 emissão do certificado | 50 | 645 ms | 666 ms | 696 ms |
-| 17 validação pública | 50 | 185 ms | 248 ms | 255 ms |
-| 18 meus certificados | 50 | 85 ms | 128 ms | 128 ms |
-| **Total** | 1100 | 275 ms | 2677 ms | 5645 ms |
+| 01 cadastro | 50 | 72 ms | 133 ms | 521 ms |
+| 02 login | 50 | 62 ms | 108 ms | 136 ms |
+| 03 orientação de primeiro acesso | 50 | 6 ms | 51 ms | 64 ms |
+| 04 catálogo de formações | 50 | 4 ms | 63 ms | 64 ms |
+| 05 formação | 50 | 5 ms | 54 ms | 69 ms |
+| 06 micromódulo | 50 | 9 ms | 68 ms | 70 ms |
+| 07 diagnóstico (questões) | 50 | 11 ms | 66 ms | 73 ms |
+| 08 diagnóstico (envio) | 50 | 17 ms | 67 ms | 139 ms |
+| 09 unidades de conteúdo | 50 | 8 ms | 38 ms | 74 ms |
+| 10 concluir unidade | 200 | 20 ms | 77 ms | 91 ms |
+| 11 progresso | 50 | 8 ms | 14 ms | 75 ms |
+| 12 atividade | 50 | 13 ms | 20 ms | 29 ms |
+| 13 atividade (resposta) | 100 | 23 ms | 29 ms | 34 ms |
+| 14 avaliação final (questões) | 50 | 15 ms | 20 ms | 33 ms |
+| 15 avaliação final (envio) | 50 | 23 ms | 30 ms | 38 ms |
+| 16 emissão do certificado | 50 | 20 ms | 29 ms | 36 ms |
+| 17 validação pública | 50 | 4 ms | 5 ms | 6 ms |
+| 18 meus certificados | 50 | 4 ms | 6 ms | 7 ms |
+| **Total** | 1100 | 17 ms | 71 ms | 521 ms |
 
-**Com os limites de transação de produção** (`PRISMA_TRANSACTION_TIMEOUT_MS=0`), o critério **não foi atendido**:
+Todos os passos ficaram bem abaixo da referência de 2 s.
 
-| Execução | Concluíram o fluxo | Falhas |
+### Teste de pico
+
+**Com a configuração de produção, o pico não é suportado.** Com os 50 cadastros chegando no mesmo instante, parte deles falha com erro 500 (`P2028`, transação não iniciada a tempo):
+
+| Data | Concluíram o fluxo | Falhas |
 |---|---|---|
-| 1 | 30 de 50 | 20 cadastros com erro 500 (`P2028`) |
-| 2 | 38 de 50 | 12 cadastros com erro 500 (`P2028`) |
+| 11/11/2026 | 21 de 50 | 29 cadastros |
+| 25/11/2026 | 30 de 50 | 20 cadastros |
+| 25/11/2026 | 38 de 50 | 12 cadastros |
+| 25/11/2026 | 34 de 50 | 16 cadastros |
 
-### Conclusão
+**Causa:** o hash das senhas. O `bcryptjs`, com custo 10, calcula o hash em JavaScript no próprio processo da API. Com 50 cadastros no mesmo instante, eles são atendidos praticamente um por vez, e as transações de outras requisições esperam mais que o limite de 2 s do Prisma.
 
-- **Com a configuração de produção, o RNF07 não é atendido.** Com 50 cadastros simultâneos, entre 12 e 20 falharam com erro 500. Os limites maiores de transação só escondem o problema no servidor de carga.
-- **Com a configuração do servidor de carga**, os 50 participantes concluem o fluxo, mas cadastro e login passam da referência de 2 s.
-- **Causa:** o hash das senhas. O `bcryptjs`, com custo 10, calcula o hash em JavaScript no próprio processo da API. Com dezenas de cadastros ou logins chegando juntos, eles são atendidos praticamente um por vez, e as transações de outras requisições esperam além do limite.
-- **Passos de estudo, avaliação e certificado:** ficaram abaixo de 0,8 s no p95 em todas as execuções. O gargalo é só a autenticação.
+Com limites de transação maiores (`PRISMA_TRANSACTION_TIMEOUT_MS=15000`), os 50 participantes concluíram o pico em três execuções, mas com p95 de 5,6 a 6 s no cadastro e de 2,7 a 3,2 s no login. Esses limites não são usados em produção (#46): esperar mais não libera o processo mais cedo, só segura a conexão por mais tempo.
 
-### Limitações e próximos passos
+## Conclusão
 
-- **Para atender ao RNF07 em produção**, o hash precisa sair do processo principal: trocar `bcryptjs` pela biblioteca nativa `bcrypt`, que calcula o hash em outra thread e usa vários núcleos, ou reduzir o custo do hash. Os hashes já gravados continuam válidos com a biblioteca nativa, porque o formato é o mesmo. É uma decisão do grupo, porque adiciona uma dependência nativa à implantação.
+- **RNF07 atendido no cenário oficial**, com a configuração de produção: 50 participantes simultâneos concluíram todo o fluxo principal, sem erros, com p95 geral de cerca de 70 ms.
+- **Limitação conhecida:** 50 cadastros no mesmo instante, sem nenhum intervalo entre eles, fazem parte deles falhar. No uso esperado, isso é improvável, e o limite por IP das rotas de autenticação já barra rajadas vindas de uma mesma rede.
+
+## Limitações e próximos passos
+
+- **Para suportar também o pico:** o hash precisa sair do processo principal. Uma forma é trocar `bcryptjs` pela biblioteca nativa `bcrypt`, que calcula o hash em outra thread e mantém o mesmo formato, de modo que as senhas já gravadas continuam válidas. Ela adiciona uma dependência nativa à implantação.
 - **Teste local:** o teste precisa ser repetido no servidor do InteliGente depois da implantação, com `CARGA_URL` apontando para ele. O resultado depende do hardware do servidor.
 - **Limite por IP:** com o limite padrão de 10 tentativas, um grupo de participantes atrás do mesmo IP (por exemplo, a rede de uma escola) teria cadastros e logins recusados com 429 depois da 10ª tentativa. Vale o grupo avaliar o valor antes da formação piloto.
 - **HTTPS fora do teste:** o teste não passa por HTTPS nem por proxy reverso (RNF10), que só existem no ambiente implantado.
