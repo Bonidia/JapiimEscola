@@ -14,7 +14,76 @@
 .qr-image { width: 120px; height: 120px; margin: 1rem auto 0; }
 textarea { width: 100%; min-height: 8rem; }
 
+/* O identificador pode não conter espaços; quebrar o texto sem cortar o card. */
+.dashboard-hero > .welcome-card { min-width: 0; }
+.welcome-card h1 { overflow-wrap: anywhere; }
+.welcome-greeting, .welcome-prompt { display: block; }
+.welcome-prompt { margin-top: 0.75rem; }
+
+/* Estudo e diagnóstico: manter conteúdo e foco dentro da área disponível. */
+.course-sidebar, .quiz-layout > *, .question-options { min-width: 0; }
+.course-sidebar > .eyebrow { display: block; margin-top: 1.5rem; }
+.question-options { border: 0; padding: 0; margin: 0; }
+.option, .unit-text, .prompt-example { overflow-wrap: anywhere; }
+.unit-text { font-size: 1.3rem; white-space: pre-wrap; }
+.unit-image { max-width: 100%; max-height: 50vh; object-fit: contain; margin: 1rem auto; }
+.unit-video { display: block; width: 100%; max-height: 65vh; margin-block: 1rem; }
+.slide .unit-title { font-size: 1.25rem; color: var(--primary-dark); }
+.slide { min-width: 0; overflow-wrap: anywhere; }
+.slide .btn { white-space: normal; }
+.course-media-note { padding-inline: 1.5rem; }
+.slide-list button:disabled { opacity: 0.55; cursor: not-allowed; }
+.option:focus-within { outline: 3px solid var(--primary-dark); outline-offset: 3px; }
+.question-card h2:focus, .slide:focus { outline: 3px solid var(--primary-dark); outline-offset: 4px; }
+@media (max-width: 820px) {
+  /* Só a lista rola: não reservar colunas vazias nem alargar a página. */
+  .course-sidebar .slide-list {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(130px, 1fr);
+    overflow-x: auto;
+  }
+}
+@media (max-width: 620px) {
+  .course-sidebar { padding: 1rem; }
+  .slide { min-height: 0; padding: 1.25rem; }
+  .course-controls { flex-wrap: wrap; gap: 0.75rem; }
+  .unit-text { font-size: 1.1rem; }
+}
+
 /* "Baixar certificado" = imprimir / salvar em PDF só o certificado */
+/* RF19 — rodapé do certificado: selo institucional fixo, QR code e identificador. */
+.certificate-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem 2.5rem;
+  margin-top: 1.5rem;
+}
+.certificate-footer > div { display: flex; flex-direction: column; align-items: center; }
+.certificate-footer .qr-image { margin-top: 0; }
+.seal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 132px;
+  padding: 0.8rem;
+  border: 4px double var(--primary-dark);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--navy);
+  text-align: center;
+}
+.seal img { width: 44px; height: auto; }
+.seal-title { margin-top: 0.3rem; font-size: 0.72rem; font-weight: 900; line-height: 1.1; }
+.seal-subtitle { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; }
+
 @media print {
   body * { visibility: hidden; }
   .certificate-preview, .certificate-preview * { visibility: visible; }

@@ -18,12 +18,15 @@ export default function Layout() {
     ? [
         ['/admin', 'Visão geral'],
         ['/admin/modulo', 'Conteúdos'],
-        ['/admin/dados', 'Dados'],
+        ...(usuario?.perfilAcesso === 'ADMINISTRADOR'
+          ? [['/admin/usuarios', 'Usuários'], ['/admin/dados', 'Dados']]
+          : []),
       ]
     : usuario
       ? [
           ['/painel', 'Minha formação'],
           ['/certificados', 'Certificados'],
+          ['/perfil', 'Meu perfil'],
           ['/validar-certificado', 'Validar certificado'],
         ]
       : [

@@ -13,9 +13,12 @@ import AssessmentPage from './pages/AssessmentPage'
 import ResultPage from './pages/ResultPage'
 import CertificatesPage from './pages/CertificatesPage'
 import ValidatePage from './pages/ValidatePage'
+import ProfilePage from './pages/ProfilePage'
 import AdminDashboardPage from './pages/admin/AdminDashboardPage'
 import AdminModulePage from './pages/admin/AdminModulePage'
+import AdminFormacoesPage from './pages/admin/AdminFormacoesPage'
 import AdminDataPage from './pages/admin/AdminDataPage'
+import AdminUsersPage from './pages/admin/AdminUsersPage'
 
 function App() {
   return (
@@ -40,6 +43,7 @@ function App() {
           <Route path="/modulo/:id/avaliacao" element={<AssessmentPage />} />
           <Route path="/modulo/:id/resultado" element={<ResultPage />} />
           <Route path="/certificados" element={<CertificatesPage />} />
+          <Route path="/perfil" element={<ProfilePage />} />
         </Route>
 
         {/* Autor ou administrador */}
@@ -47,10 +51,13 @@ function App() {
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="/admin/modulo" element={<AdminModulePage />} />
           <Route path="/admin/modulo/:id" element={<AdminModulePage />} />
+          <Route path="/admin/formacoes" element={<AdminFormacoesPage />} />
+          <Route path="/admin/formacoes/:id" element={<AdminFormacoesPage />} />
         </Route>
         {/* Exportação: só administrador (regra do back) */}
         <Route element={<RequireAuth perfis={['ADMINISTRADOR']} />}>
           <Route path="/admin/dados" element={<AdminDataPage />} />
+          <Route path="/admin/usuarios" element={<AdminUsersPage />} />
         </Route>
       </Route>
     </Routes>

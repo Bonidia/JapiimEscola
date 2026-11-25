@@ -4,6 +4,7 @@ import { api, ApiError } from '../lib/api'
 import { useLoad } from '../lib/useLoad'
 import type { ValidacaoCertificado } from '../lib/types'
 import { Erro } from '../components/Feedback'
+import { formatarCargaHoraria } from '../lib/certificado'
 
 // Validação pública (TL10). Funciona sem login; também abre pelo QR code
 // (/certificados/validar/:codigo).
@@ -73,8 +74,9 @@ function ValidatePage() {
           <dl className="data-list">
             <dt>Participante</dt><dd>{resultado.nomeParticipante}</dd>
             <dt>Micromódulo</dt><dd>{resultado.micromodulo}</dd>
+            <dt>Carga horária</dt><dd>{formatarCargaHoraria(resultado.cargaHorariaMinutos) ?? 'Não informada'}</dd>
             <dt>Tipo</dt><dd>{resultado.tipo === 'APROVACAO' ? 'Aprovação' : 'Participação'}</dd>
-            <dt>Emitido em</dt><dd>{new Date(resultado.dataEmissao).toLocaleDateString('pt-BR')}</dd>
+            <dt>Concluído em</dt><dd>{new Date(resultado.dataEmissao).toLocaleDateString('pt-BR')}</dd>
             <dt>Identificador</dt><dd>{resultado.codigoValidacao}</dd>
           </dl>
         </article>

@@ -4,6 +4,8 @@ import { useLoad } from '../lib/useLoad'
 import { useAuth } from '../context/useAuth'
 import type { CertificadoDetalhe, CertificadoLinha } from '../lib/types'
 import { Carregando, Erro } from '../components/Feedback'
+import SeloInstitucional from '../components/SeloInstitucional'
+import { formatarCargaHoraria, formatarCpf } from '../lib/certificado'
 
 const TIPO = { APROVACAO: 'concluiu com aprovação o micromódulo', PARTICIPACAO: 'participou do micromódulo' }
 
@@ -24,6 +26,10 @@ function CertificatesPage() {
         : Promise.resolve(null),
     [escolhido?.micromodulo.id],
   )
+
+  // RF19 — nome, CPF, carga horária e data de conclusão vêm do detalhe.
+  const dados = detalhe.data
+  const cargaHoraria = formatarCargaHoraria(dados?.micromodulo.cargaHorariaMinutos ?? null)
 
   if (lista.loading) return <Carregando />
   if (lista.error || !lista.data) return <section className="page-shell"><Erro erro={lista.error} /></section>
@@ -52,12 +58,22 @@ function CertificatesPage() {
               <span className="eyebrow">Japiim Educadores</span>
               <h2>Certificado de {escolhido.tipo === 'APROVACAO' ? 'conclusão' : 'participação'}</h2>
               <p>Certificamos que</p>
-              <p className="certificate-name">{usuario?.nomeCompleto}</p>
+              <p className="certificate-name">{dados?.participante?.nomeCompleto ?? usuario?.nomeCompleto}</p>
+              {dados?.participante && <p>CPF {formatarCpf(dados.participante.cpf)}</p>}
               <p>{TIPO[escolhido.tipo]}</p>
               <h3>{escolhido.micromodulo.titulo}</h3>
-              <p>Emitido em {new Date(escolhido.dataEmissao).toLocaleDateString('pt-BR')}.</p>
-              <span className="certificate-code">{escolhido.codigoValidacao}</span>
-              {detalhe.data && <img className="qr-image" src={detalhe.data.qrCode} alt="QR code de validação" />}
+              {cargaHoraria && <p>Carga horária: {cargaHoraria}.</p>}
+              <p>
+                Concluído em{' '}
+                {new Date(escolhido.dataEmissao).toLocaleDateString('pt-BR')}.
+              </p>
+              <div className="certificate-footer">
+                <SeloInstitucional />
+                <div>
+                  {dados && <img className="qr-image" src={dados.qrCode} alt="QR code de validação" />}
+                  <span className="certificate-code">{escolhido.codigoValidacao}</span>
+                </div>
+              </div>
             </div>
             <div className="button-row" style={{ marginTop: '1rem' }}>
               {/* Não há PDF no back: imprimir / "Salvar como PDF" do navegador */}

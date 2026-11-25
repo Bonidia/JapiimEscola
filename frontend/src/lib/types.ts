@@ -9,6 +9,29 @@ export interface Usuario {
   perfilAcesso: Perfil
 }
 
+// Resposta administrativa independente dos dados de autenticação.
+export interface UsuarioAdministrativo {
+  id: string
+  nomeCompleto: string
+  email: string
+  perfilAcesso: Perfil
+  ativo: boolean
+  categoriaParticipante: string | null
+}
+
+export interface UsuariosAdministrativosResposta {
+  itens: UsuarioAdministrativo[]
+  total: number
+  pagina: number
+  porPagina: number
+}
+
+export interface ConviteUsuarioResposta {
+  usuario: UsuarioAdministrativo
+  emailEnviado: boolean
+  token?: string
+}
+
 export interface Alternativa {
   id: string
   texto: string
@@ -44,6 +67,7 @@ export interface Micromodulo extends MicromoduloResumo {
 }
 
 export interface MicromoduloLista extends MicromoduloResumo {
+  status?: 'RASCUNHO' | 'EM_REVISAO' | 'PUBLICADO'
   totalUnidades: number
   totalFormacoes: number
 }
@@ -52,6 +76,7 @@ export interface Formacao {
   id: string
   titulo: string
   descricao: string | null
+  status?: 'RASCUNHO' | 'EM_REVISAO' | 'PUBLICADO'
   totalMicromodulos?: number
   micromodulos?: (MicromoduloResumo & { ordem: number })[]
 }
@@ -71,11 +96,9 @@ export interface ProgressoDetalhe {
   concluido: boolean
 }
 
-export interface DiagnosticoEstado {
-  jaRealizado: boolean
-  nota?: number
-  questoes?: Questao[]
-}
+export type DiagnosticoEstado =
+  | { jaRealizado: true; nota: string | number | null }
+  | { jaRealizado: false; questoes: Questao[] }
 
 export interface AtividadeEstado {
   atividade: { enunciado: string; obrigatoria: boolean }
@@ -93,6 +116,9 @@ export interface AvaliacaoEstado {
   podeTentar: boolean
   requisitos: { diagnosticoRealizado: boolean; conteudoConcluido: boolean }
   liberada: boolean
+  encerrada?: boolean
+  podeEncerrar?: boolean
+  tentativaEmAndamento?: { pausada: boolean } | null
   questoes: Questao[]
 }
 
@@ -114,7 +140,9 @@ export interface CertificadoLinha {
   micromodulo: { id: string; titulo: string }
 }
 
-export interface CertificadoDetalhe extends CertificadoLinha {
+export interface CertificadoDetalhe extends Omit<CertificadoLinha, 'micromodulo'> {
+  participante: { nomeCompleto: string; cpf: string } | null
+  micromodulo: { id: string; titulo: string; cargaHorariaMinutos: number | null }
   urlValidacao: string
   qrCode: string
 }
@@ -123,6 +151,7 @@ export interface ValidacaoCertificado {
   valido: boolean
   nomeParticipante: string
   micromodulo: string
+  cargaHorariaMinutos: number | null
   tipo: 'APROVACAO' | 'PARTICIPACAO'
   dataEmissao: string
   codigoValidacao: string
