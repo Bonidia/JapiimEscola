@@ -1,6 +1,6 @@
 # Japiim Educadores
 
-Plataforma web educacional desenvolvida no contexto da disciplina de **Oficina de Integração**, da Universidade Tecnológica Federal do Paraná (UTFPR) — Campus Cornélio Procópio.
+Plataforma web educacional desenvolvida no contexto da disciplina de **Oficina de Integração**, da Universidade Tecnológica Federal do Paraná (UTFPR) - Campus Cornélio Procópio.
 
 O projeto tem como objetivo apoiar a formação de educadores em temas relacionados à Inteligência Artificial, por meio de formações organizadas em micromódulos, conteúdos progressivos, atividades, avaliações e acompanhamento de progresso.
 
@@ -427,6 +427,19 @@ O endpoint de verificação da API é:
 ```text
 http://localhost:3000/health
 ```
+
+#### Testes do backend
+
+Com o container do banco em execução:
+
+```powershell
+cd backend
+npm test
+```
+
+Os testes de integração chamam a API de verdade, mas usam um banco separado: o mesmo servidor do `DATABASE_URL`, com o sufixo `_test` no nome do banco (por exemplo, `japiim_test`). Esse banco é criado e migrado automaticamente na primeira execução e **é apagado a cada teste**, então os dados de desenvolvimento não são afetados. Para usar outro banco, defina `TEST_DATABASE_URL` no `.env`; o nome dele também precisa terminar em `_test`.
+
+Durante o desenvolvimento, `npm run test:watch` roda os testes novamente a cada alteração.
 
 ### Banco de dados
 

@@ -1,0 +1,92 @@
+name: CI
+
+# Roda em todo pull request e nos pushes para a main, para que um PR nunca entre
+# sem typecheck e testes verdes.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Um push novo no mesmo PR cancela a execução anterior.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (typecheck e testes)
+    runs-on: ubuntu-latest
+
+    # Os testes de integração usam um PostgreSQL de verdade: o globalSetup cria o
+    # banco com sufixo _test e aplica as migrations nele.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: japiim
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/japiim
+      # Valor só do CI: nenhum dado real é assinado com ele.
+      JWT_SECRET: segredo-de-integracao-continua
+      NODE_ENV: development
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # O postinstall roda o prisma generate, então o client já sai pronto.
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Testes
+        run: npm test
+
+  frontend:
+    name: Frontend (lint, build e testes)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # O build inclui o tsc -b, que é o typecheck do front.
+      - name: Build
+        run: npm run build
+
+      - name: Testes
+        run: npm test

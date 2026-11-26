@@ -1,11 +1,12 @@
 import { z } from 'zod'
 
+// atividades: uma linha por participante e atividade prática respondida.
 // respostas: uma linha por questão respondida em cada tentativa.
 // tentativas: uma linha por tentativa (diagnóstico ou avaliação final).
 // resultados: uma linha por participante e micromódulo (progresso, notas e certificado).
 export const exportacaoParamSchema = z.object({
-  conjunto: z.enum(['respostas', 'tentativas', 'resultados'], {
-    message: 'Conjunto inválido. Use respostas, tentativas ou resultados.',
+  conjunto: z.enum(['respostas', 'tentativas', 'atividades', 'resultados'], {
+    message: 'Conjunto inválido. Use respostas, tentativas, atividades ou resultados.',
   }),
 })
 

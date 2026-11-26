@@ -10,6 +10,10 @@ export const usuarioIdParamSchema = z.object({
 export const listarUsuariosQuerySchema = z.object({
   perfil: z.enum(PerfilAcesso).optional(),
   busca: z.string().trim().min(1).max(100).optional(),
+  ativo: z
+    .enum(['true', 'false'])
+    .transform((valor) => valor === 'true')
+    .optional(),
   pagina: z.coerce.number().int().positive().default(1),
   porPagina: z.coerce.number().int().min(1).max(100).default(20),
 })
@@ -19,5 +23,20 @@ export const alterarPerfilSchema = z.object({
   perfilAcesso: z.enum(PerfilAcesso),
 })
 
+// RF17 — bloqueio (false) ou desbloqueio (true) da conta.
+export const alterarSituacaoSchema = z.object({
+  ativo: z.boolean(),
+})
+
+// RF17 — convite de autor ou administrador. Participantes se cadastram sozinhos,
+// porque o cadastro exige os dados de participante (CPF, categoria etc.).
+export const convidarUsuarioSchema = z.object({
+  nomeCompleto: z.string().trim().min(1).max(150),
+  email: z.string().trim().toLowerCase().email().max(100),
+  perfilAcesso: z.enum([PerfilAcesso.AUTOR, PerfilAcesso.ADMINISTRADOR]),
+})
+
 export type ListarUsuariosQuery = z.infer<typeof listarUsuariosQuerySchema>
 export type AlterarPerfilInput = z.infer<typeof alterarPerfilSchema>
+export type AlterarSituacaoInput = z.infer<typeof alterarSituacaoSchema>
+export type ConvidarUsuarioInput = z.infer<typeof convidarUsuarioSchema>

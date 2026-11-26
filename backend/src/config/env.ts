@@ -46,6 +46,31 @@ export const env = {
     return Boolean(host && user && pass && fromEmail)
   },
 
+  // RNF — origens do navegador autorizadas a chamar a API. Por padrão, só a do
+  // front (APP_URL). CORS_ORIGINS aceita uma lista separada por vírgula, para os
+  // casos em que o front é servido em mais de um domínio.
+  get corsOrigins() {
+    const lista = (process.env.CORS_ORIGINS ?? '')
+      .split(',')
+      .map((origem) => origem.trim())
+      .filter(Boolean)
+    return lista.length > 0 ? lista : [this.appUrl]
+  },
+
+  // RNF — o servidor atrás de um proxy HTTPS precisa confiar no X-Forwarded-For
+  // para identificar o IP real; sem isso o limite por IP valeria para todo mundo.
+  get atrasDeProxy() {
+    return process.env.TRUST_PROXY === 'true'
+  },
+
+  // RNF05 — limite de tentativas nas rotas de autenticação, por IP.
+  get limiteAuth() {
+    return {
+      janelaMs: Number(process.env.RATE_LIMIT_AUTH_WINDOW_MS ?? 15 * 60 * 1000),
+      max: Number(process.env.RATE_LIMIT_AUTH_MAX ?? 10),
+    }
+  },
+
   // Só é desenvolvimento quando declarado explicitamente (NODE_ENV=development).
   get ehDesenvolvimento() {
     return process.env.NODE_ENV === 'development'

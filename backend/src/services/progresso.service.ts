@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js'
 import { buscarIdentidadePorParticipante } from './identidadeLongitudinal.service.js'
 import { diagnosticoPendente } from './avaliacoes.shared.js'
 import { conflict, forbidden, notFound } from '../errors/app-error.js'
+import { exigirMicromoduloPublicado } from './editorial.service.js'
 
 // RF06/RF15 — o progresso de um micromódulo vem das unidades que o participante
 // concluiu (tabela unidades_concluidas), uma a uma e na ordem. A partir delas
@@ -29,7 +30,9 @@ async function carregarMicromodulo(micromoduloId: string) {
         orderBy: { ordem: 'asc' },
         select: { id: true, ordem: true, tipoConteudo: true },
       },
-      atividade: { select: { id: true, obrigatoria: true } },
+      atividade: {
+        select: { id: true, obrigatoria: true, _count: { select: { perguntas: true } } },
+      },
     },
   })
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
@@ -52,17 +55,19 @@ async function calcularVisao(identidadeId: string, micromodulo: Micromodulo) {
   })
   const concluidas = new Set(conclusoes.map((c) => c.unidadeConteudoId))
 
+  // RF15 — a atividade só conta como respondida quando todas as suas perguntas
+  // foram respondidas; uma atividade sem perguntas nunca fica concluída.
   const atividade = micromodulo.atividade
-  const atividadeRespondida = atividade
-    ? (await prisma.respostaAtividade.findUnique({
+  const respondidas = atividade
+    ? await prisma.respostaAtividade.count({
         where: {
-          atividadeId_identidadeLongitudinalId: {
-            atividadeId: atividade.id,
-            identidadeLongitudinalId: identidadeId,
-          },
+          identidadeLongitudinalId: identidadeId,
+          pergunta: { atividadeId: atividade.id },
         },
-        select: { id: true },
-      })) !== null
+      })
+    : 0
+  const atividadeRespondida = atividade
+    ? atividade._count.perguntas > 0 && respondidas === atividade._count.perguntas
     : false
 
   const total = unidades.length
@@ -122,6 +127,7 @@ export async function calcularProgresso(identidadeId: string, micromoduloId: str
 // RF06 — progresso do participante em um micromódulo (sem nada concluído = 0%).
 export async function obterProgressoMicromodulo(usuarioId: string, micromoduloId: string) {
   const identidade = await exigirIdentidade(usuarioId)
+  await exigirMicromoduloPublicado(micromoduloId)
   const micromodulo = await carregarMicromodulo(micromoduloId)
   return calcularVisao(identidade.id, micromodulo)
 }
@@ -136,6 +142,7 @@ export async function concluirUnidade(
   unidadeId: string,
 ) {
   const identidade = await exigirIdentidade(usuarioId)
+  await exigirMicromoduloPublicado(micromoduloId)
   const micromodulo = await carregarMicromodulo(micromoduloId)
 
   const unidade = micromodulo.unidadesConteudo.find((u) => u.id === unidadeId)

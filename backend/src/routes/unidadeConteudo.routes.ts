@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { authenticate } from '../middlewares/authenticate.js'
 import { authorize } from '../middlewares/authorize.js'
+import { exigirAutoria } from '../middlewares/exigirAutoria.js'
 import { validate } from '../middlewares/validate.js'
 import { PerfilAcesso } from '../constants/perfilAcesso.js'
 import {
@@ -20,11 +21,14 @@ import {
 // Montado em /micromodulos/:micromoduloId/unidades; mergeParams expõe o micromoduloId.
 export const unidadeConteudoRoutes = Router({ mergeParams: true })
 
-// Consulta: qualquer usuário autenticado.
+// Consulta: qualquer usuário autenticado (o participante só acessa micromódulos publicados).
 unidadeConteudoRoutes.use(authenticate)
 
-// RF12 — criação e manutenção do conteúdo: autores e administradores.
-const podeEditar = authorize(PerfilAcesso.AUTOR, PerfilAcesso.ADMINISTRADOR)
+// RF12/RF22 — criação e manutenção do conteúdo: autores do micromódulo e administradores.
+const podeEditar = [
+  authorize(PerfilAcesso.AUTOR, PerfilAcesso.ADMINISTRADOR),
+  exigirAutoria('micromoduloId'),
+]
 
 unidadeConteudoRoutes.get('/', getUnidades)
 unidadeConteudoRoutes.post('/', podeEditar, validate(criarUnidadeSchema), postUnidade)

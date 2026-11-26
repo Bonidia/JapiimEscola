@@ -25,7 +25,14 @@ model Usuario {
   /// redefinir a senha, invalidando os tokens emitidos antes.
   versaoToken Int @default(0) @map("versao_token")
 
-  participante Participante?
+  /// RF17 — conta bloqueada pelo administrador (revogação) não consegue entrar.
+  ativo Boolean @default(true)
+
+  participante       Participante?
+  autorias           AutorMicromodulo[]
+  historicoEditorial HistoricoEditorial[]
+  registrosAcesso    RegistroAcesso[]   @relation("RegistroAcessoUsuario")
+  registrosComoAlvo  RegistroAcesso[]   @relation("RegistroAcessoAlvo")
 
   @@map("usuarios")
 }
@@ -80,6 +87,8 @@ model Formacao {
   id        String  @id @default(uuid()) @db.Uuid
   titulo    String  @db.VarChar(150)
   descricao String? @db.Text
+  /// Estado editorial (RF10): RASCUNHO, EM_REVISAO ou PUBLICADO.
+  status    String  @default("RASCUNHO") @db.VarChar(50)
 
   micromodulos FormacaoMicromodulo[]
 
@@ -107,6 +116,8 @@ model Micromodulo {
   id                     String @id @default(uuid()) @db.Uuid
   titulo                 String @db.VarChar(150)
   duracaoEstimadaMinutos Int?   @map("duracao_estimada_minutos")
+  /// Estado editorial (RF10/RF22): RASCUNHO, EM_REVISAO ou PUBLICADO.
+  status                 String @default("RASCUNHO") @db.VarChar(50)
 
   formacoes        FormacaoMicromodulo[]
   unidadesConteudo UnidadeConteudo[]
@@ -115,8 +126,63 @@ model Micromodulo {
   questoes         Questao[]
   progressos       ProgressoUsuario[]
   certificados     Certificado[]
+  autores          AutorMicromodulo[]
+  historico        HistoricoEditorial[]
 
   @@map("micromodulos")
+}
+
+/// RF22 — autores responsáveis por cada micromódulo (um micromódulo pode ter vários).
+model AutorMicromodulo {
+  usuarioId     String   @map("usuario_id") @db.Uuid
+  micromoduloId String   @map("micromodulo_id") @db.Uuid
+  atribuidoEm   DateTime @default(now()) @map("atribuido_em") @db.Timestamp(6)
+
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  micromodulo Micromodulo @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, micromoduloId])
+  @@index([micromoduloId])
+  @@map("autores_micromodulo")
+}
+
+/// RF22 — histórico editorial dos micromódulos: quem fez o quê e quando.
+/// O registro permanece mesmo se a conta de quem alterou for excluída.
+model HistoricoEditorial {
+  id             String   @id @default(uuid()) @db.Uuid
+  micromoduloId  String   @map("micromodulo_id") @db.Uuid
+  usuarioId      String?  @map("usuario_id") @db.Uuid
+  /// CRIACAO, EDICAO, MUDANCA_ESTADO ou AUTORIA.
+  acao           String   @db.VarChar(50)
+  estadoAnterior String?  @map("estado_anterior") @db.VarChar(50)
+  estadoNovo     String?  @map("estado_novo") @db.VarChar(50)
+  detalhe        String?  @db.Text
+  registradoEm   DateTime @default(now()) @map("registrado_em") @db.Timestamp(6)
+
+  micromodulo Micromodulo @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  usuario     Usuario?    @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([micromoduloId, registradoEm])
+  @@map("historico_editorial")
+}
+
+/// Seção 2.3 — acessos sensíveis da operação (exportação de dados de pesquisa e
+/// gestão de contas): quem fez, sobre qual conta e quando. O registro permanece
+/// mesmo se as contas envolvidas forem excluídas.
+model RegistroAcesso {
+  id            String   @id @default(uuid()) @db.Uuid
+  usuarioId     String?  @map("usuario_id") @db.Uuid
+  usuarioAlvoId String?  @map("usuario_alvo_id") @db.Uuid
+  /// EXPORTACAO_DADOS, ALTERACAO_PERFIL, ALTERACAO_SITUACAO ou CONVITE_USUARIO.
+  acao          String   @db.VarChar(50)
+  detalhe       String?  @db.Text
+  registradoEm  DateTime @default(now()) @map("registrado_em") @db.Timestamp(6)
+
+  usuario     Usuario? @relation("RegistroAcessoUsuario", fields: [usuarioId], references: [id], onDelete: SetNull)
+  usuarioAlvo Usuario? @relation("RegistroAcessoAlvo", fields: [usuarioAlvoId], references: [id], onDelete: SetNull)
+
+  @@index([registradoEm])
+  @@map("registros_acesso")
 }
 
 /// Unidades de conteúdo de um micromódulo.
@@ -132,6 +198,7 @@ model UnidadeConteudo {
   micromodulo       Micromodulo        @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
   progressosRetomada ProgressoUsuario[] @relation("UnidadeRetomada")
   conclusoes         UnidadeConcluida[]
+  questoes           Questao[]
 
   @@unique([micromoduloId, ordem])
   @@map("unidades_conteudo")
@@ -174,27 +241,66 @@ model Atividade {
   id            String  @id @default(uuid()) @db.Uuid
   micromoduloId String  @unique @map("micromodulo_id") @db.Uuid
   obrigatoria   Boolean @default(true)
+  /// Situação apresentada ao participante, comum a todas as perguntas.
   enunciado     String  @db.Text
+  /// Texto mostrado depois de todas as perguntas respondidas.
+  mensagemConclusao String? @map("mensagem_conclusao") @db.Text
 
-  micromodulo Micromodulo         @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
-  respostas   RespostaAtividade[]
+  micromodulo Micromodulo        @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  perguntas   PerguntaAtividade[]
 
   @@map("atividades")
+}
+
+/// Perguntas da atividade prática. O piloto usa duas, mas o modelo não limita:
+/// o enunciado da atividade descreve a situação e cada pergunta trata de um ponto.
+model PerguntaAtividade {
+  id          String @id @default(uuid()) @db.Uuid
+  atividadeId String @map("atividade_id") @db.Uuid
+  ordem       Int
+  enunciado   String @db.Text
+
+  atividade    Atividade              @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  alternativas AlternativaAtividade[]
+  respostas    RespostaAtividade[]
+
+  @@unique([atividadeId, ordem])
+  @@map("perguntas_atividade")
+}
+
+/// Alternativas de uma pergunta da atividade (escolha única, com gabarito).
+/// Cada alternativa tem o próprio texto de retorno, mostrado depois da escolha:
+/// é o feedback imediato que explica a decisão (RF15).
+model AlternativaAtividade {
+  id         String  @id @default(uuid()) @db.Uuid
+  perguntaId String  @map("pergunta_id") @db.Uuid
+  texto      String  @db.Text
+  isCorreta  Boolean @map("is_correta")
+  feedback   String  @db.Text
+
+  pergunta  PerguntaAtividade   @relation(fields: [perguntaId], references: [id], onDelete: Cascade)
+  respostas RespostaAtividade[]
+
+  @@index([perguntaId])
+  @@map("alternativas_atividade")
 }
 
 /// Resposta do participante à atividade de aprendizagem.
 model RespostaAtividade {
   id                       String    @id @default(uuid()) @db.Uuid
   identidadeLongitudinalId String    @map("identidade_longitudinal_id") @db.Uuid
-  atividadeId              String    @map("atividade_id") @db.Uuid
-  respostaTexto            String?   @map("resposta_texto") @db.Text
+  perguntaId               String    @map("pergunta_id") @db.Uuid
+  /// Alternativa escolhida pelo participante.
+  alternativaId            String    @map("alternativa_id") @db.Uuid
+  /// O feedback mostrado na hora, guardado como estava quando a resposta foi dada.
   feedbackGerado           String?   @map("feedback_gerado") @db.Text
   dataResposta             DateTime? @map("data_resposta") @db.Timestamp(6)
 
-  identidade IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
-  atividade  Atividade              @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  identidade  IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
+  pergunta    PerguntaAtividade      @relation(fields: [perguntaId], references: [id], onDelete: Cascade)
+  alternativa AlternativaAtividade   @relation(fields: [alternativaId], references: [id], onDelete: Cascade)
 
-  @@unique([atividadeId, identidadeLongitudinalId])
+  @@unique([perguntaId, identidadeLongitudinalId])
   @@map("respostas_atividades")
 }
 
@@ -214,14 +320,18 @@ model Avaliacao {
 
 /// Questões compartilhadas pelo diagnóstico e pela avaliação final do micromódulo.
 model Questao {
-  id            String @id @default(uuid()) @db.Uuid
-  micromoduloId String @map("micromodulo_id") @db.Uuid
-  enunciado     String @db.Text
+  id                String  @id @default(uuid()) @db.Uuid
+  micromoduloId     String  @map("micromodulo_id") @db.Uuid
+  enunciado         String  @db.Text
+  /// Unidade de conteúdo avaliada pela questão (opcional), base dos acertos por conteúdo (RF18).
+  unidadeConteudoId String? @map("unidade_conteudo_id") @db.Uuid
 
-  micromodulo  Micromodulo  @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
-  alternativas Alternativa[]
-  respostas    Resposta[]
+  micromodulo     Micromodulo      @relation(fields: [micromoduloId], references: [id], onDelete: Cascade)
+  unidadeConteudo UnidadeConteudo? @relation(fields: [unidadeConteudoId], references: [id], onDelete: SetNull)
+  alternativas    Alternativa[]
+  respostas       Resposta[]
 
+  @@index([unidadeConteudoId])
   @@map("questoes")
 }
 
@@ -254,9 +364,24 @@ model Tentativa {
   identidade IdentidadeLongitudinal @relation(fields: [identidadeLongitudinalId], references: [id], onDelete: Cascade)
   avaliacao  Avaliacao              @relation(fields: [avaliacaoId], references: [id], onDelete: Cascade)
   respostas  Resposta[]
+  eventos    EventoTentativa[]
 
   @@unique([identidadeLongitudinalId, avaliacaoId, numeroTentativa])
   @@map("tentativas")
+}
+
+/// Eventos de uma tentativa, base dos horários e tempos de realização (RF18).
+model EventoTentativa {
+  id          String   @id @default(uuid()) @db.Uuid
+  tentativaId String   @map("tentativa_id") @db.Uuid
+  /// Tipo do evento: INICIO, PAUSA, RETOMADA ou CONCLUSAO.
+  tipo        String   @db.VarChar(50)
+  dataHora    DateTime @default(now()) @map("data_hora") @db.Timestamp(6)
+
+  tentativa Tentativa @relation(fields: [tentativaId], references: [id], onDelete: Cascade)
+
+  @@index([tentativaId, dataHora])
+  @@map("eventos_tentativa")
 }
 
 /// Respostas dadas às questões em cada tentativa.

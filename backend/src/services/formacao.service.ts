@@ -6,14 +6,18 @@ import type {
   AtualizarFormacaoInput,
   CriarFormacaoInput,
 } from '../schemas/formacao.schemas.js'
+import { EstadoEditorial } from '../constants/estadoEditorial.js'
+import { filtroVisibilidade } from './editorial.service.js'
 
 function temCodigoPrisma(error: unknown, codigo: string) {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === codigo
 }
 
 // RF10/RF20 — catálogo de formações, com a quantidade de micromódulos de cada uma.
-export async function listarFormacoes() {
+// RF22 — participantes veem só as publicadas.
+export async function listarFormacoes(perfilAcesso: string) {
   const formacoes = await prisma.formacao.findMany({
+    where: filtroVisibilidade(perfilAcesso),
     orderBy: { titulo: 'asc' },
     include: { _count: { select: { micromodulos: true } } },
   })
@@ -24,15 +28,18 @@ export async function listarFormacoes() {
   }))
 }
 
-// RF21 — formação com seus micromódulos na ordem recomendada.
-export async function buscarFormacao(id: string) {
+// RF21 — formação com seus micromódulos na ordem recomendada. Para o participante,
+// uma formação não publicada é tratada como inexistente.
+export async function buscarFormacao(id: string, perfilAcesso: string) {
   const formacao = await prisma.formacao.findUnique({
-    where: { id },
+    where: { id, ...filtroVisibilidade(perfilAcesso) },
     include: {
       micromodulos: {
         orderBy: { ordem: 'asc' },
         include: {
-          micromodulo: { select: { id: true, titulo: true, duracaoEstimadaMinutos: true } },
+          micromodulo: {
+            select: { id: true, titulo: true, duracaoEstimadaMinutos: true, status: true },
+          },
         },
       },
     },
@@ -48,12 +55,17 @@ export async function buscarFormacao(id: string) {
   }
 }
 
-export async function criarFormacao(input: CriarFormacaoInput) {
+// RF22 — a formação nasce como rascunho.
+export async function criarFormacao(input: CriarFormacaoInput, perfilAcesso: string) {
   const formacao = await prisma.formacao.create({ data: input })
-  return buscarFormacao(formacao.id)
+  return buscarFormacao(formacao.id, perfilAcesso)
 }
 
-export async function atualizarFormacao(id: string, input: AtualizarFormacaoInput) {
+export async function atualizarFormacao(
+  id: string,
+  input: AtualizarFormacaoInput,
+  perfilAcesso: string,
+) {
   try {
     await prisma.formacao.update({ where: { id }, data: input })
   } catch (error) {
@@ -61,7 +73,30 @@ export async function atualizarFormacao(id: string, input: AtualizarFormacaoInpu
     throw error
   }
 
-  return buscarFormacao(id)
+  return buscarFormacao(id, perfilAcesso)
+}
+
+// RF22 — publicar a formação exige ao menos um micromódulo (todos os associados já
+// estão publicados, ver associarMicromodulo).
+export async function alterarEstadoFormacao(id: string, novoEstado: string, perfilAcesso: string) {
+  const formacao = await prisma.formacao.findUnique({
+    where: { id },
+    select: { status: true, _count: { select: { micromodulos: true } } },
+  })
+
+  if (!formacao) throw notFound('Formação não encontrada.')
+
+  if (formacao.status === novoEstado) {
+    throw badRequest(`A formação já está no estado ${novoEstado}.`)
+  }
+
+  if (novoEstado === EstadoEditorial.PUBLICADO && formacao._count.micromodulos === 0) {
+    throw conflict('Associe ao menos um micromódulo antes de publicar a formação.')
+  }
+
+  await prisma.formacao.update({ where: { id }, data: { status: novoEstado } })
+
+  return buscarFormacao(id, perfilAcesso)
 }
 
 // Remove a formação e seus vínculos. Os micromódulos são reutilizáveis e
@@ -81,14 +116,22 @@ async function garantirFormacao(id: string) {
 }
 
 // RF20 — associa um micromódulo à formação. Sem ordem informada, ele entra no fim.
-export async function associarMicromodulo(formacaoId: string, input: AssociarMicromoduloInput) {
+// RF10/RF22 — apenas micromódulos publicados podem ser associados.
+export async function associarMicromodulo(
+  formacaoId: string,
+  input: AssociarMicromoduloInput,
+  perfilAcesso: string,
+) {
   await garantirFormacao(formacaoId)
 
   const micromodulo = await prisma.micromodulo.findUnique({
     where: { id: input.micromoduloId },
-    select: { id: true },
+    select: { status: true },
   })
   if (!micromodulo) throw notFound('Micromódulo não encontrado.')
+  if (micromodulo.status !== EstadoEditorial.PUBLICADO) {
+    throw conflict('Apenas micromódulos publicados podem ser associados a formações.')
+  }
 
   const vinculoExistente = await prisma.formacaoMicromodulo.findUnique({
     where: { formacaoId_micromoduloId: { formacaoId, micromoduloId: input.micromoduloId } },
@@ -121,7 +164,7 @@ export async function associarMicromodulo(formacaoId: string, input: AssociarMic
     throw error
   }
 
-  return buscarFormacao(formacaoId)
+  return buscarFormacao(formacaoId, perfilAcesso)
 }
 
 // Grava a ordem 1..N na sequência informada. Feito em duas fases porque
@@ -155,7 +198,11 @@ async function renumerar(
 
 // RF21 — define a ordem recomendada. A lista deve conter exatamente os
 // micromódulos já associados à formação.
-export async function reordenarMicromodulos(formacaoId: string, micromoduloIds: string[]) {
+export async function reordenarMicromodulos(
+  formacaoId: string,
+  micromoduloIds: string[],
+  perfilAcesso: string,
+) {
   await garantirFormacao(formacaoId)
 
   const vinculos = await prisma.formacaoMicromodulo.findMany({
@@ -172,12 +219,16 @@ export async function reordenarMicromodulos(formacaoId: string, micromoduloIds: 
 
   await prisma.$transaction((tx) => renumerar(tx, formacaoId, micromoduloIds))
 
-  return buscarFormacao(formacaoId)
+  return buscarFormacao(formacaoId, perfilAcesso)
 }
 
 // Desassocia o micromódulo (ele continua existindo) e reorganiza as posições
 // restantes para não deixar lacunas na ordem.
-export async function desassociarMicromodulo(formacaoId: string, micromoduloId: string) {
+export async function desassociarMicromodulo(
+  formacaoId: string,
+  micromoduloId: string,
+  perfilAcesso: string,
+) {
   await garantirFormacao(formacaoId)
 
   await prisma.$transaction(async (tx) => {
@@ -198,5 +249,5 @@ export async function desassociarMicromodulo(formacaoId: string, micromoduloId: 
     )
   })
 
-  return buscarFormacao(formacaoId)
+  return buscarFormacao(formacaoId, perfilAcesso)
 }

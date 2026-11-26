@@ -61,14 +61,16 @@ function perfil({ identificadorPseudonimo, participante }: IdentidadeExportada) 
 const numero = (valor: Prisma.Decimal | null) => (valor === null ? null : Number(valor))
 const dataIso = (valor: Date | null) => (valor ? isoBrasilia(valor) : null)
 
-// As datas do filtro são dias inteiros no horário de Brasília: 'de' a partir de
-// 00:00 e 'ate' até o fim do dia.
+// Só tentativas concluídas: as em andamento têm respostas parciais e ainda
+// não têm nota. As datas do filtro são dias inteiros no horário de Brasília:
+// 'de' a partir de 00:00 e 'ate' até o fim do dia.
 function filtroTentativas({ micromoduloId, de, ate }: ExportacaoQuery): Prisma.TentativaWhereInput {
   const periodo: Prisma.DateTimeNullableFilter = {}
   if (de) periodo.gte = inicioDoDiaBrasilia(de)
   if (ate) periodo.lt = inicioDoDiaBrasilia(diaSeguinte(ate))
 
   return {
+    status: 'CONCLUIDA',
     ...(micromoduloId ? { avaliacao: { micromoduloId } } : {}),
     ...(de || ate ? { dataRealizacao: periodo } : {}),
   }
@@ -83,6 +85,7 @@ export async function exportarRespostas(filtros: ExportacaoQuery): Promise<Conju
       questaoId: true,
       alternativaId: true,
       alternativa: { select: { isCorreta: true } },
+      questao: { select: { unidadeConteudo: { select: { id: true, ordem: true } } } },
       tentativa: {
         select: {
           numeroTentativa: true,
@@ -105,6 +108,8 @@ export async function exportarRespostas(filtros: ExportacaoQuery): Promise<Conju
       'status_tentativa',
       'data_realizacao',
       'questao_id',
+      'unidade_conteudo_id',
+      'unidade_ordem',
       'alternativa_id',
       'acertou',
     ],
@@ -117,13 +122,34 @@ export async function exportarRespostas(filtros: ExportacaoQuery): Promise<Conju
       status_tentativa: tentativa.status,
       data_realizacao: dataIso(tentativa.dataRealizacao),
       questao_id: resposta.questaoId,
+      unidade_conteudo_id: resposta.questao.unidadeConteudo?.id ?? null,
+      unidade_ordem: resposta.questao.unidadeConteudo?.ordem ?? null,
       alternativa_id: resposta.alternativaId,
       acertou: resposta.alternativa.isCorreta,
     })),
   }
 }
 
-// RF18 — desempenho de cada tentativa do diagnóstico e da avaliação final.
+// RF18 — tempo de realização, sem contar as pausas. Sem início ou conclusão
+// registrados, o tempo é desconhecido.
+function tempoEmSegundos(eventos: { tipo: string; dataHora: Date }[]) {
+  const registrou = (tipo: string) => eventos.some((evento) => evento.tipo === tipo)
+  if (!registrou('INICIO') || !registrou('CONCLUSAO')) return null
+
+  let total = 0
+  let desde: Date | null = null
+  for (const { tipo, dataHora } of eventos) {
+    if (tipo === 'INICIO' || tipo === 'RETOMADA') {
+      desde = dataHora
+    } else if (desde) {
+      total += dataHora.getTime() - desde.getTime()
+      desde = null
+    }
+  }
+  return Math.round(total / 1000)
+}
+
+// RF18 — desempenho e tempos de cada tentativa do diagnóstico e da avaliação final.
 export async function exportarTentativas(filtros: ExportacaoQuery): Promise<ConjuntoExportado> {
   const tentativas = await prisma.tentativa.findMany({
     where: filtroTentativas(filtros),
@@ -136,6 +162,7 @@ export async function exportarTentativas(filtros: ExportacaoQuery): Promise<Conj
       identidade: identidadeExportada,
       avaliacao: { select: { tipo: true, micromodulo: { select: { id: true, titulo: true } } } },
       respostas: { select: { alternativa: { select: { isCorreta: true } } } },
+      eventos: { orderBy: { dataHora: 'asc' }, select: { tipo: true, dataHora: true } },
     },
   })
 
@@ -149,6 +176,10 @@ export async function exportarTentativas(filtros: ExportacaoQuery): Promise<Conj
       'status_tentativa',
       'nota',
       'data_realizacao',
+      'data_inicio',
+      'data_conclusao',
+      'quantidade_pausas',
+      'tempo_segundos',
       'questoes_respondidas',
       'acertos',
     ],
@@ -161,8 +192,74 @@ export async function exportarTentativas(filtros: ExportacaoQuery): Promise<Conj
       status_tentativa: tentativa.status,
       nota: numero(tentativa.nota),
       data_realizacao: dataIso(tentativa.dataRealizacao),
+      data_inicio: dataIso(
+        tentativa.eventos.find((evento) => evento.tipo === 'INICIO')?.dataHora ?? null,
+      ),
+      data_conclusao: dataIso(
+        tentativa.eventos.find((evento) => evento.tipo === 'CONCLUSAO')?.dataHora ?? null,
+      ),
+      quantidade_pausas: tentativa.eventos.filter((evento) => evento.tipo === 'PAUSA').length,
+      tempo_segundos: tempoEmSegundos(tentativa.eventos),
       questoes_respondidas: tentativa.respostas.length,
       acertos: tentativa.respostas.filter((resposta) => resposta.alternativa.isCorreta).length,
+    })),
+  }
+}
+
+// RF15/RF18 — respostas da atividade prática. Uma linha por participante e
+// pergunta, com a alternativa escolhida e se ela era a correta.
+export async function exportarAtividades(filtros: ExportacaoQuery): Promise<ConjuntoExportado> {
+  const { micromoduloId, de, ate } = filtros
+  const periodo: Prisma.DateTimeNullableFilter = {}
+  if (de) periodo.gte = inicioDoDiaBrasilia(de)
+  if (ate) periodo.lt = inicioDoDiaBrasilia(diaSeguinte(ate))
+
+  const respostas = await prisma.respostaAtividade.findMany({
+    where: {
+      ...(micromoduloId ? { pergunta: { atividade: { micromoduloId } } } : {}),
+      ...(de || ate ? { dataResposta: periodo } : {}),
+    },
+    orderBy: { dataResposta: 'asc' },
+    select: {
+      dataResposta: true,
+      identidade: identidadeExportada,
+      pergunta: {
+        select: {
+          id: true,
+          ordem: true,
+          atividade: {
+            select: { obrigatoria: true, micromodulo: { select: { id: true, titulo: true } } },
+          },
+        },
+      },
+      alternativa: { select: { id: true, texto: true, isCorreta: true } },
+    },
+  })
+
+  return {
+    colunas: [
+      ...colunasPerfil,
+      'micromodulo_id',
+      'micromodulo_titulo',
+      'atividade_obrigatoria',
+      'pergunta_id',
+      'pergunta_ordem',
+      'alternativa_id',
+      'alternativa_texto',
+      'acertou',
+      'data_resposta',
+    ],
+    linhas: respostas.map((resposta) => ({
+      ...perfil(resposta.identidade),
+      micromodulo_id: resposta.pergunta.atividade.micromodulo.id,
+      micromodulo_titulo: resposta.pergunta.atividade.micromodulo.titulo,
+      atividade_obrigatoria: resposta.pergunta.atividade.obrigatoria,
+      pergunta_id: resposta.pergunta.id,
+      pergunta_ordem: resposta.pergunta.ordem,
+      alternativa_id: resposta.alternativa.id,
+      alternativa_texto: resposta.alternativa.texto,
+      acertou: resposta.alternativa.isCorreta,
+      data_resposta: dataIso(resposta.dataResposta),
     })),
   }
 }

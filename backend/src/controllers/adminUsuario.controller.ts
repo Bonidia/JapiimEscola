@@ -3,7 +3,13 @@ import {
   listarUsuariosQuerySchema,
   usuarioIdParamSchema,
 } from '../schemas/adminUsuario.schemas.js'
-import { listarUsuarios, buscarUsuario, alterarPerfil } from '../services/adminUsuario.service.js'
+import {
+  listarUsuarios,
+  buscarUsuario,
+  alterarPerfil,
+  alterarSituacao,
+  convidarUsuario,
+} from '../services/adminUsuario.service.js'
 
 // Os parâmetros de rota e a query são validados aqui; um ZodError segue para o errorHandler (422).
 
@@ -24,4 +30,15 @@ export async function patchPerfilUsuario(request: Request, response: Response) {
   const { id } = usuarioIdParamSchema.parse(request.params)
   const usuario = await alterarPerfil(request.user!.id, id, request.body)
   response.status(200).json(usuario)
+}
+
+export async function patchSituacaoUsuario(request: Request, response: Response) {
+  const { id } = usuarioIdParamSchema.parse(request.params)
+  const usuario = await alterarSituacao(request.user!.id, id, request.body)
+  response.status(200).json(usuario)
+}
+
+export async function postConvite(request: Request, response: Response) {
+  const resultado = await convidarUsuario(request.user!.id, request.body)
+  response.status(201).json(resultado)
 }
