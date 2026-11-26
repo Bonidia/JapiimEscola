@@ -116,6 +116,9 @@ export interface AvaliacaoEstado {
   podeTentar: boolean
   requisitos: { diagnosticoRealizado: boolean; conteudoConcluido: boolean }
   liberada: boolean
+  encerrada?: boolean
+  podeEncerrar?: boolean
+  tentativaEmAndamento?: { pausada: boolean } | null
   questoes: Questao[]
 }
 

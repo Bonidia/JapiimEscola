@@ -4,6 +4,7 @@ import { useLoad } from '../lib/useLoad'
 import { useAuth } from '../context/useAuth'
 import type { CertificadoLinha, Formacao, ProgressoResumo } from '../lib/types'
 import { Carregando, Erro, ProgressBar } from '../components/Feedback'
+import PrimeiroAcesso from '../components/PrimeiroAcesso'
 
 // Painel (TL05): formações -> micromódulos, com o progresso de cada um.
 async function carregarPainel() {
@@ -41,6 +42,7 @@ function DashboardPage() {
 
   return (
     <section className="page-shell wide">
+      <PrimeiroAcesso />
       <div className="dashboard-hero">
         <article className="card welcome-card">
           <span className="eyebrow" style={{ color: '#9cf2f7' }}>

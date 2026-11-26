@@ -8,6 +8,7 @@ import { Carregando, Erro } from '../../components/Feedback'
 import AdminShell from './AdminShell'
 import QuestaoEditor from './QuestaoEditor'
 import AtividadeEditor from './AtividadeEditor'
+import EditorialPanel from './EditorialPanel'
 
 const TIPOS: Unidade['tipoConteudo'][] = ['TEXTO', 'IMAGEM', 'SLIDE', 'VIDEO']
 
@@ -209,6 +210,7 @@ function AdminModulePage() {
         <>
           <QuestaoEditor micromoduloId={id} unidades={data.unidadesConteudo} />
           <AtividadeEditor micromoduloId={id} />
+          <EditorialPanel micromoduloId={id} statusAtual={(data as Micromodulo & { status?: 'RASCUNHO' | 'EM_REVISAO' | 'PUBLICADO' }).status} aoAtualizar={reload} />
         </>
       )}
     </AdminShell>

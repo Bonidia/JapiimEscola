@@ -26,6 +26,7 @@ export default function Layout() {
       ? [
           ['/painel', 'Minha formação'],
           ['/certificados', 'Certificados'],
+          ['/perfil', 'Meu perfil'],
           ['/validar-certificado', 'Validar certificado'],
         ]
       : [

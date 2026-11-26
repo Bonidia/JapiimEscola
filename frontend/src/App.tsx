@@ -13,6 +13,7 @@ import AssessmentPage from './pages/AssessmentPage'
 import ResultPage from './pages/ResultPage'
 import CertificatesPage from './pages/CertificatesPage'
 import ValidatePage from './pages/ValidatePage'
+import ProfilePage from './pages/ProfilePage'
 import AdminDashboardPage from './pages/admin/AdminDashboardPage'
 import AdminModulePage from './pages/admin/AdminModulePage'
 import AdminFormacoesPage from './pages/admin/AdminFormacoesPage'
@@ -42,6 +43,7 @@ function App() {
           <Route path="/modulo/:id/avaliacao" element={<AssessmentPage />} />
           <Route path="/modulo/:id/resultado" element={<ResultPage />} />
           <Route path="/certificados" element={<CertificatesPage />} />
+          <Route path="/perfil" element={<ProfilePage />} />
         </Route>
 
         {/* Autor ou administrador */}

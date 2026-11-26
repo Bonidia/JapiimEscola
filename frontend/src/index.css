@@ -1,4 +1,4 @@
-/* O visual vem do CSS do protótipo (mesmas classes).
-   Tirei o @import "tailwindcss" porque o reset dele (preflight) briga com esse CSS. */
+/* Mantém os estilos existentes e acrescenta os ajustes desta entrega. */
 @import "./styles/prototipo.css";
 @import "./styles/app.css";
+@import "./styles/ajustes-pendencias.css";

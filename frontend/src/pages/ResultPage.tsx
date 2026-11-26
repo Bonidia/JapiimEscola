@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api } from '../lib/api'
@@ -6,40 +7,48 @@ import { useToast } from '../context/toast-context'
 import type { AvaliacaoEstado, ResultadoAvaliacao } from '../lib/types'
 import { Carregando, Erro } from '../components/Feedback'
 
-// Resultado (TL08). O back só devolve nota e acertos (não mostra gabarito por questão).
 function ResultPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
   const ultimo = (useLocation().state as { resultado?: ResultadoAvaliacao } | null)?.resultado
+
   const { data, error, loading } = useLoad(
     () => api<AvaliacaoEstado>(`/micromodulos/${id}/avaliacao`),
     [id],
   )
+
   const [erroCert, setErroCert] = useState<unknown>(null)
+  const [emitindo, setEmitindo] = useState(false)
 
   if (loading) return <Carregando />
-  if (error || !data) return <section className="page-shell"><Erro erro={error} /></section>
+  if (error || !data) {
+    return <section className="page-shell"><Erro erro={error} /></section>
+  }
 
-  // Certificado sai com a aprovação ou quando as tentativas acabam (regra do back, RF07).
   const podeEmitir = data.aprovado || data.tentativasRestantes === 0
+  const nota = ultimo ? ultimo.nota : (data.melhorNota ?? 0)
 
   async function emitir() {
+    if (emitindo) return
+
     setErroCert(null)
+    setEmitindo(true)
+
     try {
-      // Com tentativas restantes, emitir encerra a avaliação (o back exige a confirmação).
       await api(`/micromodulos/${id}/certificado`, {
         method: 'POST',
         body: { encerrarAvaliacao: true },
       })
+
       toast('Certificado disponível.')
       navigate(`/certificados?micromodulo=${id}`)
     } catch (e) {
       setErroCert(e)
+    } finally {
+      setEmitindo(false)
     }
   }
-
-  const nota = ultimo ? ultimo.nota : (data.melhorNota ?? 0)
 
   return (
     <section className="page-shell">
@@ -52,40 +61,67 @@ function ResultPage() {
           <p>Confira seu desempenho.</p>
         </div>
       </div>
+
       <article className="card result-card">
         <div className="score-ring" aria-label={`Nota ${nota}%`}>
           {ultimo ? `${ultimo.acertos}/${ultimo.totalQuestoes}` : `${nota}%`}
         </div>
+
         <div>
           <span className={`status ${data.aprovado ? '' : 'in-progress'}`}>
             {data.aprovado ? 'Aprovado(a)' : 'Ainda não atingiu a nota mínima'}
           </span>
+
           <h2 style={{ marginTop: '1rem' }}>
-            {ultimo ? `Tentativa ${ultimo.numeroTentativa}: ${ultimo.nota}%` : `Melhor nota: ${nota}%`}
+            {ultimo
+              ? `Tentativa ${ultimo.numeroTentativa}: ${ultimo.nota}%`
+              : `Melhor nota: ${nota}%`}
           </h2>
+
           <p>
-            Nota mínima: {data.notaMinimaAprovacao}%. Tentativas usadas: {data.tentativasRealizadas} de{' '}
-            {data.maxTentativas}. Vale a maior nota
+            Nota mínima: {data.notaMinimaAprovacao}%. Tentativas usadas:{' '}
+            {data.tentativasRealizadas} de {data.maxTentativas}. Vale a maior nota
             {data.melhorNota !== null && ` (${data.melhorNota}%)`}.
           </p>
+
           <Erro erro={erroCert} />
+
           <div className="button-row" style={{ marginTop: '1.5rem' }}>
-            {podeEmitir && (
-              <button className="btn btn-primary" type="button" onClick={emitir}>
-                {data.tentativasRestantes > 0 ? 'Encerrar avaliação e ver certificado' : 'Ver certificado'}
+            {podeEmitir && !data.encerrada && (
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={emitindo}
+                onClick={() => void emitir()}
+              >
+                {emitindo
+                  ? 'Emitindo…'
+                  : data.tentativasRestantes > 0
+                    ? 'Encerrar avaliação e emitir certificado'
+                    : 'Ver certificado'}
               </button>
             )}
-            {!data.aprovado && data.podeTentar && (
+
+            {data.podeTentar && !data.encerrada && (
               <Link className="btn btn-primary" to={`/modulo/${id}/avaliacao`}>
-                Tentar novamente ({data.tentativasRestantes} restante(s))
+                {data.aprovado ? 'Tentar melhorar a nota' : 'Tentar novamente'}
+                {' '}({data.tentativasRestantes} restante(s))
               </Link>
             )}
-            <Link className="btn btn-secondary" to={`/modulo/${id}`}>Revisar conteúdo</Link>
-            <Link className="btn btn-secondary" to="/painel">Voltar à formação</Link>
+
+            <Link className="btn btn-secondary" to={`/modulo/${id}`}>
+              Revisar conteúdo
+            </Link>
+
+            <Link className="btn btn-secondary" to="/painel">
+              Voltar à formação
+            </Link>
           </div>
-          {!podeEmitir && (
+
+          {data.podeTentar && !data.encerrada && (
             <p className="prototype-note">
-              O certificado é emitido quando você for aprovado(a) ou ao fim das {data.maxTentativas} tentativas.
+              Você pode usar as tentativas restantes para tentar melhorar sua nota.
+              A emissão do certificado encerra novas tentativas.
             </p>
           )}
         </div>
