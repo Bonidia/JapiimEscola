@@ -1,15 +1,24 @@
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 
-// RNF07 — cenário de teste de carga: N participantes (50 por padrão) começam ao
-// mesmo tempo e percorrem todo o fluxo principal, do cadastro à validação do
-// certificado, sem pausas entre os passos. Mede o tempo de resposta de cada passo
-// e falha se algum participante não concluir o fluxo. O limite de 2 s por passo é
-// uma referência proposta pelo grupo: o RNF07 não fixa tempo de resposta.
+// RNF07 — cenário de teste de carga: N participantes (50 por padrão) percorrem todo
+// o fluxo principal, do cadastro à validação do certificado. No cenário padrão, eles
+// chegam ao longo de 30 s (CARGA_CHEGADA_S) e fazem uma pausa aleatória de 1 a 3 s
+// antes de cada passo (CARGA_PAUSA_MIN_MS e CARGA_PAUSA_MAX_MS), como o tempo de
+// leitura de uma pessoa; a sessão dura mais que a janela de chegada, então todos
+// ficam no fluxo ao mesmo tempo. Com CARGA_CHEGADA_S=0 e pausas 0, todos começam no
+// mesmo instante (teste de pico). Mede o tempo de resposta de cada passo e quantos
+// participantes ficaram no fluxo ao mesmo tempo. O limite de 2 s por passo é uma
+// referência proposta pelo grupo: o RNF07 não fixa tempo de resposta.
 
 const BASE = process.env.CARGA_URL ?? 'http://localhost:3000/api/v1'
 const USUARIOS = Number(process.env.CARGA_USUARIOS ?? 50)
 const LIMITE_P95_MS = Number(process.env.CARGA_LIMITE_P95_MS ?? 2000)
+const CHEGADA_MS = Number(process.env.CARGA_CHEGADA_S ?? 30) * 1000
+const PAUSA_MIN_MS = Number(process.env.CARGA_PAUSA_MIN_MS ?? 1000)
+const PAUSA_MAX_MS = Number(process.env.CARGA_PAUSA_MAX_MS ?? Math.max(PAUSA_MIN_MS, 3000))
+
+const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const cenario = JSON.parse(readFileSync(new URL('./.cenario.json', import.meta.url), 'utf-8'))
 const { formacaoId, micromoduloId, gabarito } = cenario
@@ -22,8 +31,14 @@ const EXECUCAO = String(Date.now() % 1e8).padStart(8, '0')
 
 const tempos = new Map()
 const falhas = []
+let noFluxo = 0
+let picoNoFluxo = 0
 
 async function chamar(passo, metodo, caminho, { token, corpo } = {}) {
+  // Tempo de leitura antes de cada passo, exceto o primeiro.
+  if (PAUSA_MAX_MS > 0 && !passo.startsWith('01')) {
+    await esperar(PAUSA_MIN_MS + Math.random() * (PAUSA_MAX_MS - PAUSA_MIN_MS))
+  }
   const inicio = performance.now()
   let status = 'erro de rede'
   let json = null
@@ -105,11 +120,14 @@ async function participante(i) {
   }
   await chamar('11 progresso', 'GET', `/me/micromodulos/${micromoduloId}/progresso`, opcoes)
 
-  await chamar('12 atividade', 'GET', `${micro}/atividade`, opcoes)
-  await chamar('13 atividade (resposta)', 'POST', `${micro}/atividade/respostas`, {
-    token,
-    corpo: { respostaTexto: 'Planeje uma aula de 50 minutos sobre frações para o 6º ano.' },
-  })
+  const { atividade } = await chamar('12 atividade', 'GET', `${micro}/atividade`, opcoes)
+  // Uma resposta por pergunta, escolhendo a primeira alternativa apresentada.
+  for (const pergunta of atividade.perguntas) {
+    await chamar('13 atividade (resposta)', 'POST', `${micro}/atividade/respostas`, {
+      token,
+      corpo: { perguntaId: pergunta.id, alternativaId: pergunta.alternativas[0].id },
+    })
+  }
 
   const avaliacao = await chamar(
     '14 avaliação final (questões)',
@@ -147,10 +165,26 @@ function percentil(valores, p) {
 
 const ms = (valor) => `${Math.round(valor)} ms`
 
-console.log(`Teste de carga (RNF07): ${USUARIOS} participantes simultâneos em ${BASE}\n`)
+// Cada participante chega no seu momento e conta como "no fluxo" do cadastro até o
+// último passo (ou até falhar).
+async function chegar(i) {
+  await esperar(USUARIOS > 1 ? (CHEGADA_MS * (i - 1)) / (USUARIOS - 1) : 0)
+  noFluxo += 1
+  picoNoFluxo = Math.max(picoNoFluxo, noFluxo)
+  try {
+    await participante(i)
+  } finally {
+    noFluxo -= 1
+  }
+}
+
+console.log(`Teste de carga (RNF07): ${USUARIOS} participantes em ${BASE}`)
+console.log(
+  `Chegadas ao longo de ${CHEGADA_MS / 1000} s; pausa antes de cada passo de ${PAUSA_MIN_MS} a ${PAUSA_MAX_MS} ms\n`,
+)
 const inicio = performance.now()
 const resultados = await Promise.allSettled(
-  Array.from({ length: USUARIOS }, (_, i) => participante(i + 1)),
+  Array.from({ length: USUARIOS }, (_, i) => chegar(i + 1)),
 )
 const duracao = performance.now() - inicio
 
@@ -177,6 +211,7 @@ console.log(
 
 const concluidos = resultados.filter((r) => r.status === 'fulfilled').length
 console.log(`\nParticipantes que concluíram o fluxo: ${concluidos} de ${USUARIOS}`)
+console.log(`Máximo de participantes no fluxo ao mesmo tempo: ${picoNoFluxo}`)
 console.log(
   `Duração total: ${(duracao / 1000).toFixed(1)} s (${(todos.length / (duracao / 1000)).toFixed(1)} requisições/s)`,
 )
@@ -186,10 +221,11 @@ if (falhas.length > 0) {
   for (const falha of falhas.slice(0, 10)) console.log(`- ${falha}`)
 }
 
-// Critério obrigatório (RNF07): todos os participantes concluem o fluxo, sem erro.
-const aprovado = concluidos === USUARIOS && falhas.length === 0
+// Critério obrigatório (RNF07): os N participantes estiveram no fluxo ao mesmo tempo
+// e todos o concluíram, sem erro.
+const aprovado = concluidos === USUARIOS && falhas.length === 0 && picoNoFluxo === USUARIOS
 console.log(
-  `\nCritério do RNF07 (${USUARIOS} participantes concluem o fluxo, sem erro): ${aprovado ? 'ATENDIDO' : 'NÃO ATENDIDO'}`,
+  `\nCritério do RNF07 (${USUARIOS} participantes simultâneos concluem o fluxo, sem erro): ${aprovado ? 'ATENDIDO' : 'NÃO ATENDIDO'}`,
 )
 
 const lentos = [...tempos.entries()].filter(([, lista]) => percentil(lista, 95) > LIMITE_P95_MS)

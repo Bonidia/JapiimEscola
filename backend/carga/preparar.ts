@@ -52,7 +52,27 @@ const micromodulo = await prisma.micromodulo.create({
       })),
     },
     avaliacoes: { create: [{ tipo: 'DIAGNOSTICO' }, { tipo: 'AVALIACAO_FINAL' }] },
-    atividade: { create: { enunciado: 'Escreva um prompt para planejar uma aula.' } },
+    // Mesmo formato da atividade da formação piloto: duas perguntas de escolha única,
+    // cada uma com quatro alternativas, gabarito e feedback.
+    atividade: {
+      create: {
+        enunciado: 'Uma professora quer usar IA para planejar uma aula.',
+        mensagemConclusao: 'Atividade concluída.',
+        perguntas: {
+          create: [1, 2].map((ordem) => ({
+            ordem,
+            enunciado: `Pergunta ${ordem} da atividade`,
+            alternativas: {
+              create: ['A', 'B', 'C', 'D'].map((letra) => ({
+                texto: `Alternativa ${letra}`,
+                isCorreta: letra === 'A',
+                feedback: `Feedback da alternativa ${letra}.`,
+              })),
+            },
+          })),
+        },
+      },
+    },
   },
 })
 
