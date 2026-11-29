@@ -1,8 +1,11 @@
 import { Link } from 'react-router'
+import { useAuth } from '../context/useAuth'
 import logo from '../assets/logo-home-transparente.png'
 
-// Início público (TL01). Só texto fixo, sem chamadas ao back.
+// Início público (TL01).
 function HomePage() {
+  const { usuario } = useAuth()
+
   return (
     <>
       <section className="hero">
@@ -15,12 +18,20 @@ function HomePage() {
               levar a IA para a educação de forma crítica, ética e responsável.
             </p>
             <div className="hero-actions">
-              <Link className="btn btn-primary" to="/cadastro">
-                Começar minha formação <span aria-hidden="true">→</span>
-              </Link>
-              <Link className="btn btn-ghost" to="/entrar">
-                Já tenho cadastro
-              </Link>
+              {usuario ? (
+                <Link className="btn btn-primary" to="/painel">
+                  Continuar minha formação <span aria-hidden="true">→</span>
+                </Link>
+              ) : (
+                <>
+                  <Link className="btn btn-primary" to="/cadastro">
+                    Começar minha formação <span aria-hidden="true">→</span>
+                  </Link>
+                  <Link className="btn btn-ghost" to="/entrar">
+                    Já tenho cadastro
+                  </Link>
+                </>
+              )}
             </div>
             <div className="chip-row" aria-label="Características da formação">
               <span className="chip">Gratuito</span>

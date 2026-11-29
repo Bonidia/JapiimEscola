@@ -1,54 +1,184 @@
-import { useEffect, useState } from 'react'
-import { classificarMidia } from '../lib/midia'
+import { useEffect, useRef, useState } from 'react'
 import type { Unidade } from '../lib/types'
 
-export default function ConteudoUnidade({ unidade, onDisponibilidade }: {
+export interface DisponibilidadeUnidade {
+  id: string
+  pronta: boolean
+}
+
+const ROTULO_TIPO: Record<Unidade['tipoConteudo'], string> = {
+  TEXTO: 'texto',
+  IMAGEM: 'imagem',
+  SLIDE: 'slide',
+  VIDEO: 'vídeo',
+}
+
+type DecisaoApresentacao =
+  | { modo: 'invalido'; motivo: string }
+  | { modo: 'texto'; texto: string }
+  | { modo: 'imagem'; url: string }
+  | { modo: 'video-direto'; url: string }
+  | { modo: 'link-externo'; url: string; rotulo: string }
+
+function urlHttpSegura(raw: string | null | undefined): URL | null {
+  const valor = raw?.trim()
+  if (!valor) return null
+  try {
+    const parsed = new URL(valor)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function decidirApresentacao(unidade: Unidade): DecisaoApresentacao {
+  if (unidade.tipoConteudo === 'TEXTO') {
+    const texto = unidade.conteudoTexto?.trim()
+    if (!texto) return { modo: 'invalido', motivo: 'Conteúdo textual ausente.' }
+    return { modo: 'texto', texto }
+  }
+
+  const parsed = urlHttpSegura(unidade.urlMidia)
+  if (!parsed) {
+    return { modo: 'invalido', motivo: 'Mídia ausente ou endereço inválido.' }
+  }
+
+  if (unidade.tipoConteudo === 'IMAGEM') {
+    return { modo: 'imagem', url: parsed.toString() }
+  }
+
+  if (unidade.tipoConteudo === 'VIDEO') {
+    const ehVideoDireto = /\.(mp4|webm|ogg)(\?.*)?$/i.test(parsed.pathname)
+    if (ehVideoDireto) {
+      return { modo: 'video-direto', url: parsed.toString() }
+    }
+    return { modo: 'link-externo', url: parsed.toString(), rotulo: 'Assistir vídeo' }
+  }
+
+  return { modo: 'link-externo', url: parsed.toString(), rotulo: 'Abrir apresentação' }
+}
+
+// Renderização por tipo (RF06). URLs só abrem com http/https validado.
+export default function ConteudoUnidade({
+  unidade,
+  onDisponibilidade,
+}: {
   unidade: Unidade
-  onDisponibilidade: (estado: { id: string; pronta: boolean }) => void
+  onDisponibilidade?: (estado: DisponibilidadeUnidade) => void
 }) {
-  const tipo = classificarMidia(unidade)
-  const [estado, setEstado] = useState<'carregando' | 'pronta' | 'erro'>(
-    tipo === 'imagem' || tipo === 'video' ? 'carregando' : 'pronta',
-  )
-  const [tentativa, setTentativa] = useState(0)
+  const decisao = decidirApresentacao(unidade)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const [estadoImagem, setEstadoImagem] = useState<'carregando' | 'pronta' | 'falha'>('carregando')
+  const [falhaVideo, setFalhaVideo] = useState(false)
+
   useEffect(() => {
-    onDisponibilidade({ id: unidade.id, pronta: tipo !== 'invalida' && estado === 'pronta' })
-  }, [unidade.id, tipo, estado, onDisponibilidade])
+    if (decisao.modo !== 'imagem') {
+      onDisponibilidade?.({ id: unidade.id, pronta: true })
+      return
+    }
+
+    let cancelado = false
+    const img = imgRef.current
+
+    if (img?.complete) {
+      const carregada = img.naturalWidth > 0
+      queueMicrotask(() => {
+        if (cancelado) return
+        setEstadoImagem(carregada ? 'pronta' : 'falha')
+        onDisponibilidade?.({ id: unidade.id, pronta: carregada })
+      })
+    } else {
+      onDisponibilidade?.({ id: unidade.id, pronta: false })
+    }
+
+    return () => {
+      cancelado = true
+    }
+  }, [unidade.id, decisao.modo, onDisponibilidade])
+
+  const descricao = unidade.conteudoTexto?.trim() ?? ''
 
   return (
     <>
-      <h1 className="unit-title">Unidade {unidade.ordem} · {unidade.tipoConteudo.toLowerCase()}</h1>
-      {tipo === 'invalida' ? (
-        <p className="alert" role="alert">{unidade.tipoConteudo === 'TEXTO' ? 'Texto indisponível nesta unidade.' : 'Mídia ausente ou endereço inválido.'} Informe a equipe responsável pelo conteúdo.</p>
-      ) : (
+      <h1 className="unit-title">
+        Unidade {unidade.ordem} · {ROTULO_TIPO[unidade.tipoConteudo]}
+      </h1>
+
+      {decisao.modo === 'invalido' && (
+        <div className="alert" role="alert">
+          {decisao.motivo}
+        </div>
+      )}
+
+      {decisao.modo === 'texto' && <div className="prompt-example">{decisao.texto}</div>}
+
+      {decisao.modo === 'imagem' && (
         <>
-          {tipo === 'texto' && <p className="unit-text">{unidade.conteudoTexto}</p>}
-          {estado === 'carregando' && <p role="status">Carregando mídia…</p>}
-          {estado === 'erro' && (
+          {estadoImagem === 'carregando' && (
+            <p className="form-note" role="status">
+              Carregando imagem…
+            </p>
+          )}
+          {estadoImagem === 'falha' && (
             <div className="alert" role="alert">
-              <p>Não foi possível carregar a mídia. Confira a conexão ou informe a equipe responsável.</p>
-              <button className="btn btn-secondary" onClick={() => { setEstado('carregando'); setTentativa((t) => t + 1) }}>Tentar carregar novamente</button>
+              Não foi possível exibir a imagem. Confira a conexão ou avise a equipe responsável.
             </div>
           )}
-          {tipo === 'imagem' && (
-            <img key={tentativa} className="unit-image" src={unidade.urlMidia!}
-              alt={unidade.conteudoTexto || `Imagem da unidade ${unidade.ordem}`}
-              onLoad={() => setEstado('pronta')} onError={() => setEstado('erro')} />
+          <img
+            ref={imgRef}
+            className="unit-image"
+            src={decisao.url}
+            alt={descricao || `Imagem da unidade ${unidade.ordem}`}
+            hidden={estadoImagem === 'falha'}
+            onLoad={() => {
+              setEstadoImagem('pronta')
+              onDisponibilidade?.({ id: unidade.id, pronta: true })
+            }}
+            onError={() => {
+              setEstadoImagem('falha')
+              onDisponibilidade?.({ id: unidade.id, pronta: false })
+            }}
+          />
+          {descricao && <p className="unit-caption">{descricao}</p>}
+        </>
+      )}
+
+      {decisao.modo === 'video-direto' && (
+        <>
+          {falhaVideo && (
+            <div className="alert" role="alert">
+              Não foi possível reproduzir o vídeo. Confira a conexão ou o endereço informado.
+            </div>
           )}
-          {tipo === 'video' && (
-            <video key={tentativa} className="unit-video" src={unidade.urlMidia!} controls preload="metadata"
-              aria-label={unidade.conteudoTexto || `Vídeo da unidade ${unidade.ordem}`}
-              onLoadedMetadata={() => setEstado('pronta')} onError={() => setEstado('erro')} />
-          )}
-          {tipo === 'externa' && (
-            <>
-              <a className="btn btn-primary" href={unidade.urlMidia!} target="_blank" rel="noreferrer">
-                {unidade.tipoConteudo === 'SLIDE' ? 'Abrir apresentação' : 'Assistir ao vídeo'} (nova aba)
-              </a>
-              <p className="form-note">O conteúdo abre no site de origem. Após estudar, volte a esta página para avançar. Se não abrir, confira a conexão e as permissões no site de origem.</p>
-            </>
-          )}
-          {tipo !== 'texto' && unidade.conteudoTexto && <div className="prompt-example">{unidade.conteudoTexto}</div>}
+          <video
+            className="unit-video"
+            src={decisao.url}
+            controls
+            preload="metadata"
+            onError={() => setFalhaVideo(true)}
+          >
+            Seu navegador não oferece suporte à reprodução deste vídeo.
+          </video>
+          {descricao && <div className="prompt-example">{descricao}</div>}
+        </>
+      )}
+
+      {decisao.modo === 'link-externo' && (
+        <>
+          <a
+            className="btn btn-primary"
+            href={decisao.url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`${decisao.rotulo} (abre em uma nova aba)`}
+          >
+            {decisao.rotulo} (nova aba)
+          </a>
+          <p className="form-note">
+            O conteúdo abre no site de origem. Após estudar, volte a esta página para avançar. Se não abrir, confira a conexão e as permissões no site de origem.
+          </p>
+          {descricao && <div className="prompt-example">{descricao}</div>}
         </>
       )}
     </>

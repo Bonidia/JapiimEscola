@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useAuth } from '../context/useAuth'
+import { useToast } from '../context/toast-context'
 import type { DadosCadastro } from '../context/auth-context'
 import { Erro } from '../components/Feedback'
 import AuthAside from './AuthAside'
@@ -17,10 +18,13 @@ type Categoria = DadosCadastro['categoria']
 
 function RegisterPage() {
   const { usuario, cadastrar } = useAuth()
+  const toast = useToast()
   const navigate = useNavigate()
   // Todos os campos num objeto só; o nome do campo é o mesmo que o back espera.
   const [f, setF] = useState<Record<string, string>>({ categoria: 'EDUCADOR' })
   const [confirmacao, setConfirmacao] = useState('')
+  const [mostrarSenha, setMostrarSenha] = useState(false)
+  const [mostrarConfirmacao, setMostrarConfirmacao] = useState(false)
   const [aceite, setAceite] = useState(false)
   const [erro, setErro] = useState<unknown>(null)
   const [aviso, setAviso] = useState('')
@@ -38,22 +42,32 @@ function RegisterPage() {
     e.preventDefault()
     setErro(null)
     setAviso('')
-    // Mesmas regras do back, para avisar antes de enviar.
-    if (f.senha !== confirmacao) return setAviso('As senhas precisam ser iguais.')
-    if (!/[A-Za-z]/.test(f.senha) || !/[0-9]/.test(f.senha))
-      return setAviso('A senha deve ter letras e números.')
-    if (!/^[0-9]{11}$/.test(f.cpf)) return setAviso('O CPF deve ter exatamente 11 números.')
+
+    if (!f.nomeCompleto?.trim() || !f.municipio?.trim()) {
+      return setAviso('Preencha todos os campos obrigatórios sem deixar apenas espaços.')
+    }
+    if (!/^[0-9]{11}$/.test(f.cpf ?? '')) {
+      return setAviso('O CPF deve ter exatamente 11 números.')
+    }
+    if ((f.senha ?? '').length < 8 || !/[A-Za-z]/.test(f.senha) || !/[0-9]/.test(f.senha)) {
+      return setAviso('A senha precisa ter ao menos 8 caracteres, com letras e números.')
+    }
+    if (f.senha !== confirmacao) {
+      return setAviso('As senhas precisam ser iguais.')
+    }
 
     // Só envia os campos da categoria escolhida (e os vazios ficam de fora).
     const dados = Object.fromEntries(
-      Object.entries(f).filter(([, v]) => v !== ''),
+      Object.entries(f)
+        .map(([k, v]) => [k, k === 'senha' ? v : v.trim()])
+        .filter(([, v]) => v !== ''),
     ) as unknown as DadosCadastro
     dados.consentimentoPrivacidade = true
 
     setEnviando(true)
     try {
       await cadastrar(dados)
-      // O diagnóstico é por micromódulo no back: ele é aberto quando a pessoa entra no módulo.
+      toast('Conta criada com sucesso! Bem-vindo(a).')
       navigate('/painel', { replace: true })
     } catch (err) {
       setErro(err)
@@ -65,7 +79,7 @@ function RegisterPage() {
     <section className="auth-page">
       <AuthAside />
       <div className="auth-main">
-        <form className="form-card" onSubmit={handleSubmit}>
+        <form className="form-card" onSubmit={handleSubmit} aria-busy={enviando}>
           <span className="eyebrow">Primeiro acesso</span>
           <h1 style={{ fontSize: 'clamp(2rem,5vw,3.1rem)' }}>Crie sua conta</h1>
           <p>Conte um pouco sobre você para organizarmos sua formação e seu certificado.</p>
@@ -80,7 +94,14 @@ function RegisterPage() {
             </div>
             <div className="field">
               <label htmlFor="cpf">CPF (só números)</label>
-              <input id="cpf" inputMode="numeric" maxLength={11} required {...campo('cpf')} />
+              <input
+                id="cpf"
+                inputMode="numeric"
+                maxLength={11}
+                required
+                value={f.cpf ?? ''}
+                onChange={(e) => setF({ ...f, cpf: e.target.value.replace(/\D/g, '').slice(0, 11) })}
+              />
             </div>
             <div className="field">
               <label htmlFor="telefone">Telefone (opcional)</label>
@@ -157,19 +178,51 @@ function RegisterPage() {
 
             <div className="field">
               <label htmlFor="senha">Senha</label>
-              <input id="senha" type="password" minLength={8} autoComplete="new-password" required {...campo('senha')} />
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <input
+                  id="senha"
+                  type={mostrarSenha ? 'text' : 'password'}
+                  minLength={8}
+                  autoComplete="new-password"
+                  aria-describedby="regra-senha"
+                  required
+                  style={{ flex: 1 }}
+                  {...campo('senha')}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setMostrarSenha((v) => !v)}
+                  aria-pressed={mostrarSenha}
+                  aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  {mostrarSenha ? 'Ocultar' : 'Mostrar'}
+                </button>
+              </div>
             </div>
             <div className="field">
               <label htmlFor="confirmar">Confirmar senha</label>
-              <input
-                id="confirmar"
-                type="password"
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmacao}
-                onChange={(e) => setConfirmacao(e.target.value)}
-                required
-              />
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <input
+                  id="confirmar"
+                  type={mostrarConfirmacao ? 'text' : 'password'}
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmacao}
+                  onChange={(e) => setConfirmacao(e.target.value)}
+                  required
+                  style={{ flex: 1 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setMostrarConfirmacao((v) => !v)}
+                  aria-pressed={mostrarConfirmacao}
+                  aria-label={mostrarConfirmacao ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                >
+                  {mostrarConfirmacao ? 'Ocultar' : 'Mostrar'}
+                </button>
+              </div>
             </div>
             <label className="checkbox-field field full">
               <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} required />
@@ -178,7 +231,9 @@ function RegisterPage() {
               </span>
             </label>
           </div>
-          <p className="form-note">A senha precisa ter ao menos 8 caracteres, com letras e números.</p>
+          <p id="regra-senha" className="form-note">
+            A senha precisa ter ao menos 8 caracteres, com letras e números.
+          </p>
           {aviso && (
             <div className="alert" role="alert">
               {aviso}
@@ -190,7 +245,11 @@ function RegisterPage() {
               Já tenho cadastro
             </Link>
             <button className="btn btn-primary" type="submit" disabled={enviando}>
-              Criar conta e continuar <span aria-hidden="true">→</span>
+              {enviando ? 'Criando conta…' : (
+                <>
+                  Criar conta e continuar <span aria-hidden="true">→</span>
+                </>
+              )}
             </button>
           </div>
         </form>

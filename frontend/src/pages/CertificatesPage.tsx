@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router'
 import { api } from '../lib/api'
 import { useLoad } from '../lib/useLoad'
 import { useAuth } from '../context/useAuth'
+import { useToast } from '../context/toast-context'
 import type { CertificadoDetalhe, CertificadoLinha } from '../lib/types'
 import { Carregando, Erro } from '../components/Feedback'
 import SeloInstitucional from '../components/SeloInstitucional'
@@ -12,6 +13,7 @@ const TIPO = { APROVACAO: 'concluiu com aprovação o micromódulo', PARTICIPACA
 // Meus certificados (TL09). ?micromodulo=ID escolhe qual mostrar.
 function CertificatesPage() {
   const { usuario } = useAuth()
+  const toast = useToast()
   const [params, setParams] = useSearchParams()
   const lista = useLoad(() => api<CertificadoLinha[]>('/me/certificados'), [])
 
@@ -31,8 +33,26 @@ function CertificatesPage() {
   const dados = detalhe.data
   const cargaHoraria = formatarCargaHoraria(dados?.micromodulo.cargaHorariaMinutos ?? null)
 
+  async function copiarCodigo(codigo: string) {
+    try {
+      await navigator.clipboard.writeText(codigo)
+      toast('Código de validação copiado!')
+    } catch {
+      toast('Não foi possível copiar automaticamente. Selecione o código manualmente.')
+    }
+  }
+
   if (lista.loading) return <Carregando />
-  if (lista.error || !lista.data) return <section className="page-shell"><Erro erro={lista.error} /></section>
+  if (lista.error || !lista.data) {
+    return (
+      <section className="page-shell">
+        <Erro erro={lista.error} />
+        <button className="btn btn-secondary" type="button" onClick={lista.reload} style={{ marginTop: '1rem' }}>
+          Tentar novamente
+        </button>
+      </section>
+    )
+  }
 
   return (
     <section className="page-shell wide">
@@ -54,6 +74,7 @@ function CertificatesPage() {
       ) : (
         <div className="certificate-layout">
           <article className="certificate-card">
+            {Boolean(detalhe.error) && <Erro erro={detalhe.error} />}
             <div className="certificate-preview">
               <span className="eyebrow">Japiim Educadores</span>
               <h2>Certificado de {escolhido.tipo === 'APROVACAO' ? 'conclusão' : 'participação'}</h2>
@@ -70,7 +91,13 @@ function CertificatesPage() {
               <div className="certificate-footer">
                 <SeloInstitucional />
                 <div>
-                  {dados && <img className="qr-image" src={dados.qrCode} alt="QR code de validação" />}
+                  {dados?.qrCode && (
+                    <img
+                      className="qr-image"
+                      src={dados.qrCode}
+                      alt={`QR code de validação do certificado ${escolhido.codigoValidacao}`}
+                    />
+                  )}
                   <span className="certificate-code">{escolhido.codigoValidacao}</span>
                 </div>
               </div>
@@ -80,26 +107,41 @@ function CertificatesPage() {
               <button className="btn btn-primary" type="button" onClick={() => window.print()}>
                 Baixar / imprimir certificado
               </button>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                onClick={() => void copiarCodigo(escolhido.codigoValidacao)}
+              >
+                Copiar código
+              </button>
               <Link className="btn btn-secondary" to={`/certificados/validar/${escolhido.codigoValidacao}`}>
                 Consultar código
               </Link>
             </div>
           </article>
 
-          <aside className="certificate-list">
-            {lista.data.map((c) => (
-              <article
-                key={c.codigoValidacao}
-                className={`certificate-list-item ${c.codigoValidacao === escolhido.codigoValidacao ? 'active' : ''}`}
-              >
-                <span className="status">{c.tipo === 'APROVACAO' ? 'Aprovação' : 'Participação'}</span>
-                <h3 style={{ marginTop: '.8rem' }}>{c.micromodulo.titulo}</h3>
-                <span className="route-label">{c.codigoValidacao}</span>
-                <button className="text-link" type="button" onClick={() => setParams({ micromodulo: c.micromodulo.id })}>
-                  Ver
-                </button>
-              </article>
-            ))}
+          <aside className="certificate-list" aria-label="Lista de certificados emitidos">
+            {lista.data.map((c) => {
+              const ativo = c.codigoValidacao === escolhido.codigoValidacao
+              return (
+                <article
+                  key={c.codigoValidacao}
+                  className={`certificate-list-item ${ativo ? 'active' : ''}`}
+                >
+                  <span className="status">{c.tipo === 'APROVACAO' ? 'Aprovação' : 'Participação'}</span>
+                  <h3 style={{ marginTop: '.8rem' }}>{c.micromodulo.titulo}</h3>
+                  <span className="route-label">{c.codigoValidacao}</span>
+                  <button
+                    className="text-link"
+                    type="button"
+                    aria-pressed={ativo}
+                    onClick={() => setParams({ micromodulo: c.micromodulo.id })}
+                  >
+                    {ativo ? 'Exibindo certificado' : 'Ver certificado'}
+                  </button>
+                </article>
+              )
+            })}
           </aside>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router'
+import { Link, Route, Routes } from 'react-router'
 import Layout from './components/Layout'
 import RequireAuth from './components/RequireAuth'
 import HomePage from './pages/HomePage'
@@ -19,6 +19,26 @@ import AdminModulePage from './pages/admin/AdminModulePage'
 import AdminFormacoesPage from './pages/admin/AdminFormacoesPage'
 import AdminDataPage from './pages/admin/AdminDataPage'
 import AdminUsersPage from './pages/admin/AdminUsersPage'
+
+function PaginaNaoEncontrada() {
+  return (
+    <section className="page-shell">
+      <div className="card" style={{ maxWidth: '34rem', margin: '2rem auto', textAlign: 'center' }}>
+        <span className="eyebrow">Erro 404</span>
+        <h1>Página não encontrada</h1>
+        <p>O endereço acessado não existe ou foi movido.</p>
+        <div className="button-row" style={{ justifyContent: 'center', marginTop: '1.25rem' }}>
+          <Link className="btn btn-primary" to="/painel">
+            Ir para minha formação
+          </Link>
+          <Link className="btn btn-secondary" to="/">
+            Voltar ao início
+          </Link>
+        </div>
+      </div>
+    </section>
+  )
+}
 
 function App() {
   return (
@@ -59,6 +79,9 @@ function App() {
           <Route path="/admin/dados" element={<AdminDataPage />} />
           <Route path="/admin/usuarios" element={<AdminUsersPage />} />
         </Route>
+
+        {/* Rota curinga para evitar tela em branco em URLs inválidas */}
+        <Route path="*" element={<PaginaNaoEncontrada />} />
       </Route>
     </Routes>
   )

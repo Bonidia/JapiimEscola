@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../lib/api'
 import { useLoad } from '../lib/useLoad'
@@ -12,6 +12,11 @@ function ValidatePage() {
   const { codigo: codigoUrl } = useParams()
   const navigate = useNavigate()
   const [codigo, setCodigo] = useState(codigoUrl ?? '')
+  const resultadoRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    setCodigo(codigoUrl ?? '')
+  }, [codigoUrl])
 
   // Se a URL tem código (link/QR), consulta sozinho.
   const consulta = useLoad(
@@ -26,12 +31,26 @@ function ValidatePage() {
   const naoEncontrado = consulta.error instanceof ApiError && consulta.error.status === 404
   const erro = naoEncontrado ? null : consulta.error
 
+  useEffect(() => {
+    if (resultado) {
+      resultadoRef.current?.focus()
+    }
+  }, [resultado])
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    const valor = codigo.trim()
+    const valor = codigo.trim().toUpperCase()
+    if (!valor) return
     // Mantém a URL compartilhável.
     if (valor === codigoUrl) consulta.reload()
     else navigate(`/certificados/validar/${encodeURIComponent(valor)}`)
+  }
+
+  function limparConsulta() {
+    setCodigo('')
+    if (codigoUrl) {
+      navigate('/validar-certificado')
+    }
   }
 
   return (
@@ -41,28 +60,44 @@ function ValidatePage() {
         <h1>Validar certificado</h1>
         <p>Digite o identificador impresso no certificado para conferir sua autenticidade.</p>
       </div>
-      <form className="card form-card" style={{ width: '100%' }} onSubmit={handleSubmit}>
+      <form className="card form-card" style={{ width: '100%' }} onSubmit={handleSubmit} aria-busy={consulta.loading}>
         <label className="field-label" htmlFor="certificate-code">Código do certificado</label>
         <div className="validation-form">
           <input
             className="code-input"
             id="certificate-code"
             value={codigo}
-            onChange={(e) => setCodigo(e.target.value)}
+            onChange={(e) => setCodigo(e.target.value.toUpperCase())}
             placeholder="JAP-XXXXXXXXXXXXXXXX"
+            autoComplete="off"
+            disabled={consulta.loading}
             required
           />
-          <button className="btn btn-primary" type="submit">Consultar</button>
+          <button className="btn btn-primary" type="submit" disabled={consulta.loading || !codigo.trim()}>
+            {consulta.loading ? 'Consultando…' : 'Consultar'}
+          </button>
+          {(codigo || codigoUrl) && (
+            <button
+              className="btn btn-secondary"
+              type="button"
+              disabled={consulta.loading}
+              onClick={limparConsulta}
+            >
+              Limpar
+            </button>
+          )}
         </div>
         <p className="form-note">Exemplo de formato: JAP-0123456789ABCDEF</p>
       </form>
 
       <Erro erro={erro} />
       {naoEncontrado && (
-        <div className="alert" role="alert">Certificado não encontrado. Verifique o código informado.</div>
+        <div className="alert" role="alert">
+          Certificado não encontrado para o código <strong>{codigoUrl}</strong>. Verifique se todos os caracteres foram digitados corretamente.
+        </div>
       )}
       {resultado && (
-        <article className="validation-result" tabIndex={-1}>
+        <article ref={resultadoRef} className="validation-result" tabIndex={-1} aria-live="polite">
           <div className="validation-result-header">
             <span className="validation-check" aria-hidden="true">✓</span>
             <div>
