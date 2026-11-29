@@ -24,8 +24,6 @@ export default function QuestionFlow({
   onSalvar,
   onPausar,
 }: Props) {
-  const [indice, setIndice] = useState(0)
-
   const [escolhas, setEscolhas] = useState<Record<string, string>>(
     () =>
       Object.fromEntries(
@@ -36,14 +34,27 @@ export default function QuestionFlow({
       ),
   )
 
+  // Ao retomar uma tentativa pausada, abre direto na primeira questão pendente.
+  const [indice, setIndice] = useState(() => {
+    if (!questoes.length || !respostasIniciais.length) return 0
+    const respondidas = new Set(respostasIniciais.map((r) => r.questaoId))
+    const primeiraPendente = questoes.findIndex((q) => !respondidas.has(q.id))
+    return primeiraPendente === -1 ? questoes.length - 1 : primeiraPendente
+  })
+
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<unknown>(null)
 
   const envioEmCurso = useRef(false)
   const enunciadoRef = useRef<HTMLHeadingElement>(null)
   const erroRef = useRef<HTMLDivElement>(null)
+  const primeiraRenderizacao = useRef(true)
 
   useEffect(() => {
+    if (primeiraRenderizacao.current) {
+      primeiraRenderizacao.current = false
+      return
+    }
     enunciadoRef.current?.focus()
   }, [indice])
 
@@ -58,6 +69,9 @@ export default function QuestionFlow({
     : 0
 
   const ultima = indice === questoes.length - 1
+  const totalRespondidas = questoes.filter((q) =>
+    q.alternativas.some((alt) => alt.id === escolhas[q.id]),
+  ).length
 
   // Verifica se a alternativa escolhida pertence à questão.
   function respondida(q: Questao) {
@@ -157,14 +171,19 @@ export default function QuestionFlow({
         aria-busy={enviando}
       >
         <div className="progress-header">
-          <span>
-            Questão {indice + 1} de {questoes.length}
+          <span aria-live="polite">
+            Questão {indice + 1} de {questoes.length} ({totalRespondidas} respondida{totalRespondidas === 1 ? '' : 's'})
           </span>
           <span>{Math.round(progresso)}%</span>
         </div>
 
         <div
           className="progress-track"
+          role="progressbar"
+          aria-label="Progresso das questões"
+          aria-valuenow={Math.round(progresso)}
+          aria-valuemin={0}
+          aria-valuemax={100}
           style={{ '--progress': `${progresso}%` } as React.CSSProperties}
         >
           <span></span>
@@ -208,7 +227,7 @@ export default function QuestionFlow({
         </div>
 
         {enviando && (
-          <p role="status">Salvando respostas…</p>
+          <p role="status" aria-live="polite">Salvando respostas…</p>
         )}
 
         <div className="form-actions">
@@ -219,7 +238,7 @@ export default function QuestionFlow({
               disabled={enviando}
               onClick={() => setIndice((atual) => atual - 1)}
             >
-              Voltar
+              ← Voltar
             </button>
           ) : (
             voltar ?? <span />
@@ -254,7 +273,7 @@ export default function QuestionFlow({
         </div>
       </form>
 
-      <aside className="info-card">{lateral}</aside>
+      <aside className="info-card" aria-label="Informações da etapa">{lateral}</aside>
     </div>
   )
 }

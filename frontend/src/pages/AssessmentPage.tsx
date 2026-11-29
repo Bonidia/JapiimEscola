@@ -1,4 +1,3 @@
-
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../lib/api'
@@ -59,6 +58,14 @@ function AssessmentPage() {
     return (
       <section className="page-shell">
         <Erro erro={error} />
+        <div className="button-row" style={{ marginTop: '1rem' }}>
+          <button className="btn btn-secondary" type="button" onClick={reload}>
+            Tentar novamente
+          </button>
+          <Link className="btn btn-secondary" to="/painel">
+            Voltar ao painel
+          </Link>
+        </div>
       </section>
     )
   }
@@ -135,15 +142,16 @@ function AssessmentPage() {
 
         <div className="card question-card">
           <h2>Avaliação ainda bloqueada</h2>
+          <p>Para liberar a avaliação final deste micromódulo, conclua as etapas pendentes:</p>
 
           <ul>
             {!data.requisitos.diagnosticoRealizado && (
-              <li>Faça o diagnóstico do micromódulo.</li>
+              <li>Faça o diagnóstico inicial do micromódulo.</li>
             )}
 
             {!data.requisitos.conteudoConcluido && (
               <li>
-                Conclua o conteúdo e a atividade obrigatória, se houver.
+                Conclua todas as unidades de conteúdo e a atividade obrigatória, se houver.
               </li>
             )}
           </ul>
@@ -175,14 +183,13 @@ function AssessmentPage() {
           }
           lateral={
             <>
-              <strong>Tentativa {tentativa.numeroTentativa}</strong>
+              <strong>Tentativa {tentativa.numeroTentativa} de {data.maxTentativas}</strong>
 
               <p>
-                {data.tentativasRealizadas} tentativa(s) concluída(s) de{' '}
-                {data.maxTentativas}. Vale a maior nota.
+                {data.tentativasRealizadas} tentativa(s) concluída(s). Prevalece a sua maior nota.
               </p>
 
-              <strong>Nota mínima</strong>
+              <strong>Nota mínima para aprovação</strong>
 
               <p>{data.notaMinimaAprovacao}%.</p>
             </>
@@ -196,43 +203,63 @@ function AssessmentPage() {
     <section className="page-shell">
       {cabecalho}
 
-      <div className="card question-card">
+      <div className="card question-card" aria-busy={iniciando}>
         <h2>
           {data.tentativaEmAndamento
             ? 'Você tem uma avaliação em andamento'
-            : 'Pronto para começar?'}
+            : data.podeTentar
+              ? 'Instruções antes de começar'
+              : 'Limite de tentativas atingido'}
         </h2>
 
-        <p>
-          Você já concluiu {data.tentativasRealizadas} de{' '}
-          {data.maxTentativas} tentativas.{' '}
-          {data.melhorNota !== null
-            ? `Sua melhor nota é ${data.melhorNota}%.`
-            : ''}
-        </p>
+        <ul>
+          <li>
+            <strong>Tentativas:</strong> você já concluiu {data.tentativasRealizadas} de {data.maxTentativas} tentativas permitidas.
+          </li>
+          <li>
+            <strong>Critério de aprovação:</strong> nota igual ou superior a {data.notaMinimaAprovacao}% (prevalece a maior nota obtida).
+          </li>
+          <li>
+            <strong>Pausa e retomada:</strong> suas respostas são salvas ao avançar ou pausar, permitindo continuar de onde parou.
+          </li>
+        </ul>
+
+        {data.melhorNota !== null && (
+          <p>
+            <strong>Sua melhor nota até agora:</strong> {data.melhorNota}%.
+          </p>
+        )}
 
         {erroAcao !== null ? <Erro erro={erroAcao} /> : null}
 
-        <button
-          className="btn btn-primary"
-          type="button"
-          disabled={iniciando || !data.podeTentar}
-          onClick={() => void abrirTentativa()}
-        >
-          {iniciando
-            ? 'Abrindo…'
-            : data.tentativaEmAndamento
-              ? 'Retomar avaliação'
-              : 'Iniciar avaliação'}
-        </button>
+        <div className="button-row" style={{ marginTop: '1rem' }}>
+          {data.podeTentar && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={iniciando}
+              onClick={() => void abrirTentativa()}
+            >
+              {iniciando
+                ? 'Abrindo…'
+                : data.tentativaEmAndamento
+                  ? 'Retomar avaliação'
+                  : 'Iniciar avaliação'}
+            </button>
+          )}
+
+          <Link className="btn btn-secondary" to={`/modulo/${id}`}>
+            Rever conteúdo
+          </Link>
+
+          <Link className="btn btn-secondary" to="/painel">
+            Voltar ao painel
+          </Link>
+        </div>
 
         <p className="prototype-note">
-          As respostas são salvas quando você avança e antes de pausar.
+          As respostas são salvas automaticamente quando você avança entre as questões e antes de pausar.
         </p>
-
-        <Link className="btn btn-secondary" to={`/modulo/${id}`}>
-          Rever conteúdo
-        </Link>
       </div>
     </section>
   )

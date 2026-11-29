@@ -5,10 +5,15 @@ import type { Formacao, MicromoduloLista } from '../../lib/types'
 import { Carregando, Erro } from '../../components/Feedback'
 import AdminShell from './AdminShell'
 
-// Painel admin (TL11). O back não tem rota de estatísticas de participantes,
-// então aqui só entram os números do catálogo.
+const ROTULO_STATUS: Record<string, string> = {
+  RASCUNHO: 'Rascunho',
+  EM_REVISAO: 'Em revisão',
+  PUBLICADO: 'Publicado',
+}
+
+// Painel admin (TL11).
 function AdminDashboardPage() {
-  const { data, error, loading } = useLoad(
+  const { data, error, loading, reload } = useLoad(
     async () => {
       const [micromodulos, formacoes] = await Promise.all([
         api<MicromoduloLista[]>('/micromodulos'),
@@ -33,21 +38,28 @@ function AdminDashboardPage() {
       </div>
 
       {loading && <Carregando />}
-      <Erro erro={error} />
+      {Boolean(error) && (
+        <>
+          <Erro erro={error} />
+          <button className="btn btn-secondary" type="button" onClick={reload} style={{ marginTop: '1rem' }}>
+            Tentar novamente
+          </button>
+        </>
+      )}
       {data && (
         <>
-          <div className="stats-grid admin-stats">
+          <div className="stats-grid admin-stats" aria-label="Resumo do catálogo">
             <article className="stat-card">
-              <span className="stat-icon">{data.micromodulos.length}</span>
-              <div><strong>Micromódulos</strong><span>no catálogo</span></div>
+              <span className="stat-icon" aria-hidden="true">{data.micromodulos.length}</span>
+              <div><strong>{data.micromodulos.length} Micromódulo(s)</strong><span>no catálogo</span></div>
             </article>
             <article className="stat-card">
-              <span className="stat-icon">{data.formacoes.length}</span>
-              <div><strong>Formações</strong><span>cadastradas</span></div>
+              <span className="stat-icon" aria-hidden="true">{data.formacoes.length}</span>
+              <div><strong>{data.formacoes.length} Formação(ões)</strong><span>cadastradas</span></div>
             </article>
             <article className="stat-card">
-              <span className="stat-icon">{data.micromodulos.reduce((s, m) => s + m.totalUnidades, 0)}</span>
-              <div><strong>Unidades</strong><span>de conteúdo</span></div>
+              <span className="stat-icon" aria-hidden="true">{data.micromodulos.reduce((s, m) => s + m.totalUnidades, 0)}</span>
+              <div><strong>{data.micromodulos.reduce((s, m) => s + m.totalUnidades, 0)} Unidade(s)</strong><span>de conteúdo</span></div>
             </article>
           </div>
 
@@ -55,20 +67,41 @@ function AdminDashboardPage() {
             <div><h2>Conteúdos</h2><p>Micromódulos e onde estão sendo usados.</p></div>
           </div>
           <div className="table-card table-scroll">
-            <table>
+            <table aria-label="Catálogo de micromódulos">
               <thead>
-                <tr><th>Micromódulo</th><th>Duração</th><th>Unidades</th><th>Formações</th><th>Ação</th></tr>
+                <tr>
+                  <th scope="col">Micromódulo</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Duração</th>
+                  <th scope="col">Unidades</th>
+                  <th scope="col">Formações</th>
+                  <th scope="col">Ação</th>
+                </tr>
               </thead>
               <tbody>
                 {data.micromodulos.map((m) => (
                   <tr key={m.id}>
                     <td><strong>{m.titulo}</strong></td>
+                    <td>{m.status ? (ROTULO_STATUS[m.status] ?? m.status) : '—'}</td>
                     <td>{m.duracaoEstimadaMinutos ? `${m.duracaoEstimadaMinutos} min` : '—'}</td>
                     <td>{m.totalUnidades}</td>
                     <td>{m.totalFormacoes}</td>
-                    <td><Link className="text-link" to={`/admin/modulo/${m.id}`}>Editar</Link></td>
+                    <td>
+                      <Link
+                        className="text-link"
+                        to={`/admin/modulo/${m.id}`}
+                        aria-label={`Editar micromódulo ${m.titulo}`}
+                      >
+                        Editar
+                      </Link>
+                    </td>
                   </tr>
                 ))}
+                {data.micromodulos.length === 0 && (
+                  <tr>
+                    <td colSpan={6}>Nenhum micromódulo cadastrado ainda.</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

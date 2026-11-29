@@ -100,10 +100,32 @@ export type DiagnosticoEstado =
   | { jaRealizado: true; nota: string | number | null }
   | { jaRealizado: false; questoes: Questao[] }
 
+export interface PerguntaAtividadeParticipante {
+  id: string
+  ordem: number
+  enunciado: string
+  alternativas: Alternativa[]
+  resposta: {
+    alternativaId: string
+    feedbackGerado: string
+    dataResposta: string
+    acertou: boolean
+  } | null
+}
+
 export interface AtividadeEstado {
-  atividade: { enunciado: string; obrigatoria: boolean }
+  atividade: {
+    enunciado: string
+    obrigatoria: boolean
+    mensagemConclusao: string | null
+    perguntas: PerguntaAtividadeParticipante[]
+  }
+  requisitos: {
+    diagnosticoRealizado: boolean
+    unidadesConcluidas: boolean
+  }
   liberada: boolean
-  resposta: { respostaTexto: string; feedbackGerado: string } | null
+  concluida: boolean
 }
 
 export interface AvaliacaoEstado {
