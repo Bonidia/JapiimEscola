@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, api } from '../../lib/api'
 import { useToast } from '../../context/toast-context'
 
@@ -18,7 +18,7 @@ export default function AtividadeEditor({ micromoduloId }: { micromoduloId: stri
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
 
-  async function carregar() {
+  const carregar = useCallback(async () => {
     setCarregando(true); setErro('')
     try {
       const r = await api<Atividade>(`/micromodulos/${micromoduloId}/atividade`)
@@ -28,8 +28,34 @@ export default function AtividadeEditor({ micromoduloId }: { micromoduloId: stri
       if (e instanceof ApiError && e.status === 404) { setAtividade(null); setEnunciado(''); setMensagemConclusao(''); setPerguntas([novaPergunta()]) }
       else setErro(e instanceof Error ? e.message : 'Não foi possível carregar a atividade.')
     } finally { setCarregando(false) }
-  }
-  useEffect(() => { void carregar() }, [micromoduloId])
+  }, [micromoduloId])
+
+  useEffect(() => {
+    let ativo = true
+    async function iniciar() {
+      try {
+        const r = await api<Atividade>(`/micromodulos/${micromoduloId}/atividade`)
+        if (ativo) {
+          setAtividade(r)
+          setEnunciado(r.enunciado)
+          setMensagemConclusao(r.mensagemConclusao ?? '')
+          setPerguntas(r.perguntas.map((p) => ({ enunciado: p.enunciado, alternativas: p.alternativas.map((a) => ({ texto: a.texto, isCorreta: a.isCorreta, feedback: a.feedback })) })))
+          setErro('')
+        }
+      } catch (e) {
+        if (!ativo) return
+        if (e instanceof ApiError && e.status === 404) {
+          setAtividade(null); setEnunciado(''); setMensagemConclusao(''); setPerguntas([novaPergunta()])
+        } else {
+          setErro(e instanceof Error ? e.message : 'Não foi possível carregar a atividade.')
+        }
+      } finally {
+        if (ativo) setCarregando(false)
+      }
+    }
+    void iniciar()
+    return () => { ativo = false }
+  }, [micromoduloId])
 
   function alterarPergunta(i: number, campo: 'enunciado', valor: string) { setPerguntas((at) => at.map((p, n) => n === i ? { ...p, [campo]: valor } : p)) }
   function alterarAlternativa(pi: number, ai: number, campo: keyof Alternativa, valor: string | boolean) {
