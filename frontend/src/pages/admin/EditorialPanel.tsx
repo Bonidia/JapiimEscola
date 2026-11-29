@@ -1,17 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api } from '../../lib/api'
 import { useAuth } from '../../context/useAuth'
 import { useToast } from '../../context/toast-context'
 
- type Estado = 'RASCUNHO' | 'EM_REVISAO' | 'PUBLICADO'
- type Historico = { id: string; acao: string; estadoAnterior: string | null; estadoNovo: string | null; detalhe: string | null; registradoEm: string; usuario: { id: string; nomeCompleto: string } | null }
- type Autor = { id: string; nomeCompleto: string; email: string; perfilAcesso: string; atribuidoEm: string }
- type UsuarioLista = { itens: { id: string; nomeCompleto: string; email: string; perfilAcesso: string }[] }
+type Estado = 'RASCUNHO' | 'EM_REVISAO' | 'PUBLICADO'
+type Historico = { id: string; acao: string; estadoAnterior: string | null; estadoNovo: string | null; detalhe: string | null; registradoEm: string; usuario: { id: string; nomeCompleto: string } | null }
+type Autor = { id: string; nomeCompleto: string; email: string; perfilAcesso: string; atribuidoEm: string }
+type UsuarioLista = { itens: { id: string; nomeCompleto: string; email: string; perfilAcesso: string }[] }
 
 export default function EditorialPanel({ micromoduloId, statusAtual, aoAtualizar }: { micromoduloId: string; statusAtual?: Estado; aoAtualizar: () => void }) {
   const { usuario } = useAuth()
   const toast = useToast()
   const [status, setStatus] = useState<Estado>(statusAtual ?? 'RASCUNHO')
+  const [statusAnterior, setStatusAnterior] = useState<Estado | undefined>(statusAtual)
   const [historico, setHistorico] = useState<Historico[]>([])
   const [autores, setAutores] = useState<Autor[]>([])
   const [usuarios, setUsuarios] = useState<UsuarioLista['itens']>([])
@@ -21,7 +22,12 @@ export default function EditorialPanel({ micromoduloId, statusAtual, aoAtualizar
   const [salvando, setSalvando] = useState(false)
   const administrador = usuario?.perfilAcesso === 'ADMINISTRADOR'
 
-  async function carregar() {
+  if (statusAtual !== statusAnterior) {
+    setStatusAnterior(statusAtual)
+    if (statusAtual) setStatus(statusAtual)
+  }
+
+  const carregar = useCallback(async () => {
     setCarregando(true); setErro('')
     try {
       const [h, a] = await Promise.all([
@@ -35,10 +41,34 @@ export default function EditorialPanel({ micromoduloId, statusAtual, aoAtualizar
       }
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível carregar os dados editoriais.') }
     finally { setCarregando(false) }
-  }
+  }, [micromoduloId, administrador])
 
-  useEffect(() => { void carregar() }, [micromoduloId, administrador])
-  useEffect(() => { if (statusAtual) setStatus(statusAtual) }, [statusAtual])
+  useEffect(() => {
+    let ativo = true
+    async function iniciar() {
+      try {
+        const [h, a] = await Promise.all([
+          api<Historico[]>(`/micromodulos/${micromoduloId}/historico`),
+          api<Autor[]>(`/micromodulos/${micromoduloId}/autores`),
+        ])
+        if (ativo) {
+          setHistorico(h)
+          setAutores(a)
+          setErro('')
+        }
+        if (administrador) {
+          const u = await api<UsuarioLista>('/admin/usuarios?pagina=1&porPagina=100&perfil=AUTOR&ativo=true')
+          if (ativo) setUsuarios(u.itens)
+        }
+      } catch (e) {
+        if (ativo) setErro(e instanceof Error ? e.message : 'Não foi possível carregar os dados editoriais.')
+      } finally {
+        if (ativo) setCarregando(false)
+      }
+    }
+    void iniciar()
+    return () => { ativo = false }
+  }, [micromoduloId, administrador])
 
   async function mudarStatus(e: FormEvent) {
     e.preventDefault(); setSalvando(true); setErro('')

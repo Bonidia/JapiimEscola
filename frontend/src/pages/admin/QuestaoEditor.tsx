@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api } from '../../lib/api'
 import { useToast } from '../../context/toast-context'
 import type { Unidade } from '../../lib/types'
@@ -37,7 +37,7 @@ export default function QuestaoEditor({ micromoduloId, unidades }: Props) {
   const [editandoId, setEditandoId] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
-  async function carregarQuestoes() {
+  const carregarQuestoes = useCallback(async () => {
     setCarregando(true)
     setErro('')
     try {
@@ -48,12 +48,25 @@ export default function QuestaoEditor({ micromoduloId, unidades }: Props) {
     } finally {
       setCarregando(false)
     }
-  }
+  }, [micromoduloId])
 
   useEffect(() => {
-    void (async () => {
-      await carregarQuestoes()
-    })()
+    let ativo = true
+    async function iniciar() {
+      try {
+        const resultado = await api<QuestaoAdmin[]>(`/micromodulos/${micromoduloId}/questoes`)
+        if (ativo) {
+          setQuestoes(resultado)
+          setErro('')
+        }
+      } catch (e) {
+        if (ativo) setErro(e instanceof Error ? e.message : 'Não foi possível carregar as questões.')
+      } finally {
+        if (ativo) setCarregando(false)
+      }
+    }
+    void iniciar()
+    return () => { ativo = false }
   }, [micromoduloId])
 
   function limparFormulario() {
