@@ -10,13 +10,13 @@ import { formatarCargaHoraria } from '../lib/certificado'
 // (/certificados/validar/:codigo).
 function ValidatePage() {
   const { codigo: codigoUrl } = useParams()
+  return <ValidacaoConteudo key={codigoUrl ?? ''} codigoUrl={codigoUrl} />
+}
+
+function ValidacaoConteudo({ codigoUrl }: { codigoUrl?: string }) {
   const navigate = useNavigate()
   const [codigo, setCodigo] = useState(codigoUrl ?? '')
   const resultadoRef = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    setCodigo(codigoUrl ?? '')
-  }, [codigoUrl])
 
   // Se a URL tem código (link/QR), consulta sozinho.
   const consulta = useLoad(
