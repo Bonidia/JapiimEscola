@@ -8,7 +8,7 @@ export default function PrimeiroAcesso() {
   const [carregado, setCarregado] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
-  const dialogRef = useRef<HTMLElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const botaoAbrirRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -29,24 +29,23 @@ export default function PrimeiroAcesso() {
   }, [])
 
   useEffect(() => {
-    if (!aberto) return
-    const anterior = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    dialogRef.current?.focus()
+    const dialogo = dialogRef.current
+    if (!aberto || !dialogo) return
 
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') fecharTemporariamente()
-    }
-    window.addEventListener('keydown', onKeyDown)
+    const anterior = document.body.style.overflow
+    dialogo.showModal()
+    document.body.style.overflow = 'hidden'
+
     return () => {
+      dialogo.close()
       document.body.style.overflow = anterior
-      window.removeEventListener('keydown', onKeyDown)
     }
   }, [aberto])
 
   function fecharTemporariamente() {
+    dialogRef.current?.close()
     setAberto(false)
-    setTimeout(() => botaoAbrirRef.current?.focus(), 0)
+    botaoAbrirRef.current?.focus()
   }
 
   async function concluir() {
@@ -54,8 +53,7 @@ export default function PrimeiroAcesso() {
     setSalvando(true)
     try {
       await api('/me/orientacoes/concluir', { method: 'POST' })
-      setAberto(false)
-      setTimeout(() => botaoAbrirRef.current?.focus(), 0)
+      fecharTemporariamente()
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível salvar a conclusão da ajuda.')
     } finally {
@@ -79,22 +77,20 @@ export default function PrimeiroAcesso() {
       </div>
 
       {aberto && (
-        <div
+        <dialog
+          ref={dialogRef}
           className="help-overlay"
-          role="presentation"
+          aria-labelledby="ajuda-titulo"
+          aria-describedby="ajuda-descricao"
+          onCancel={(e) => {
+            e.preventDefault()
+            fecharTemporariamente()
+          }}
           onClick={(e) => {
             if (e.target === e.currentTarget) fecharTemporariamente()
           }}
         >
-          <section
-            ref={dialogRef}
-            className="card help-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ajuda-titulo"
-            aria-describedby="ajuda-descricao"
-            tabIndex={-1}
-          >
+          <section className="card help-dialog">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
               <span className="eyebrow">Bem-vindo(a) ao Japiim</span>
               <button
@@ -142,7 +138,7 @@ export default function PrimeiroAcesso() {
               </button>
             </div>
           </section>
-        </div>
+        </dialog>
       )}
     </>
   )

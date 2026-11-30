@@ -179,6 +179,21 @@ export function Player({
     }))
   }
 
+  async function recarregarDadosAtividade() {
+    if (operacaoEmCurso.current) return
+    operacaoEmCurso.current = true
+    setErro(null)
+    setOcupado(true)
+    try {
+      await atualizarDadosAtividade()
+    } catch (e) {
+      setErro(e)
+    } finally {
+      setOcupado(false)
+      operacaoEmCurso.current = false
+    }
+  }
+
   async function proximo() {
     if (operacaoEmCurso.current || bloqueadoNaMidia || bloqueadoNaAtividade) return
     operacaoEmCurso.current = true
@@ -293,8 +308,8 @@ export function Player({
 
             {naAtividade && (
               <div className="atividade-flow">
-                <span className="slide-kicker">Atividade rápida</span>
-                <h1>{enunciadoAtividade}</h1>
+                <h1 className="activity-title">Atividade rápida</h1>
+                {enunciadoAtividade && <p className="study-copy activity-prompt">{enunciadoAtividade}</p>}
                 <p className="prototype-note">
                   Selecione uma alternativa em cada pergunta e confirme para receber o feedback imediato.
                 </p>
@@ -305,9 +320,10 @@ export function Player({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={() => void atualizarDadosAtividade()}
+                      disabled={ocupado}
+                      onClick={() => void recarregarDadosAtividade()}
                     >
-                      Carregar perguntas
+                      {ocupado ? 'Carregando…' : 'Carregar perguntas'}
                     </button>
                   </div>
                 ) : (

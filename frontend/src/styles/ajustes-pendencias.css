@@ -1,20 +1,27 @@
 
 /* Orientação de primeiro acesso */
-.help-overlay{position:fixed;inset:0;z-index:1000;background:rgba(12,25,31,.72);display:grid;place-items:center;padding:1rem;overflow:auto}
+.help-overlay[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 1rem;
+  overflow: auto;
+  border: 0;
+  background: rgba(12, 25, 31, .72);
+  color: inherit;
+}
+
+.help-overlay::backdrop {
+  background: transparent;
+}
 .help-dialog{width:min(760px,100%);max-height:min(90vh,900px);overflow:auto;padding:clamp(1.25rem,4vw,2.5rem)}
 .help-dialog h2{font-size:clamp(1.7rem,4vw,2.4rem);margin:.5rem 0 1rem}
 .help-steps{padding-left:1.35rem;display:grid;gap:1rem}
 .help-steps li p{margin:.25rem 0 0}
 @media(max-width:640px){.help-dialog .button-row{display:grid;grid-template-columns:1fr}.help-dialog .button-row .btn{width:100%}}
-
-/* Impressão do certificado: oculta navegação e controles, mantendo apenas o documento. */
-@media print{
-  @page{size:A4 landscape;margin:12mm}
-  body{background:#fff!important;color:#111!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .site-header,.site-footer,.skip-link,.certificate-list,.page-heading,.button-row,.mobile-menu-button{display:none!important}
-  main{padding:0!important;margin:0!important}
-  .page-shell,.certificate-layout,.certificate-card{display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important;border:0!important;background:#fff!important}
-  .certificate-preview{min-height:170mm!important;width:100%!important;border:2px solid #254f49!important;box-shadow:none!important;break-inside:avoid;page-break-inside:avoid;padding:18mm!important}
-  .certificate-preview h2{font-size:28pt!important}.certificate-name{font-size:25pt!important}
-  .certificate-footer{break-inside:avoid}
-}

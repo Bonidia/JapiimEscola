@@ -12,35 +12,11 @@ const TIPO = { APROVACAO: 'concluiu com aprovação o micromódulo', PARTICIPACA
 
 // Meus certificados (TL09). ?micromodulo=ID escolhe qual mostrar.
 function CertificatesPage() {
-  const { usuario } = useAuth()
-  const toast = useToast()
   const [params, setParams] = useSearchParams()
   const lista = useLoad(() => api<CertificadoLinha[]>('/me/certificados'), [])
 
   const escolhido =
     lista.data?.find((c) => c.micromodulo.id === params.get('micromodulo')) ?? lista.data?.[0]
-
-  // O detalhe (QR code e link de validação) vem de outra rota.
-  const detalhe = useLoad(
-    () =>
-      escolhido
-        ? api<CertificadoDetalhe>(`/micromodulos/${escolhido.micromodulo.id}/certificado`)
-        : Promise.resolve(null),
-    [escolhido?.micromodulo.id],
-  )
-
-  // RF19 — nome, CPF, carga horária e data de conclusão vêm do detalhe.
-  const dados = detalhe.data
-  const cargaHoraria = formatarCargaHoraria(dados?.micromodulo.cargaHorariaMinutos ?? null)
-
-  async function copiarCodigo(codigo: string) {
-    try {
-      await navigator.clipboard.writeText(codigo)
-      toast('Código de validação copiado!')
-    } catch {
-      toast('Não foi possível copiar automaticamente. Selecione o código manualmente.')
-    }
-  }
 
   if (lista.loading) return <Carregando />
   if (lista.error || !lista.data) {
@@ -55,7 +31,7 @@ function CertificatesPage() {
   }
 
   return (
-    <section className="page-shell wide">
+    <section className="page-shell wide certificates-page">
       <div className="page-heading">
         <div>
           <span className="eyebrow">Sua formação</span>
@@ -73,52 +49,8 @@ function CertificatesPage() {
         </div>
       ) : (
         <div className="certificate-layout">
-          <article className="certificate-card">
-            {Boolean(detalhe.error) && <Erro erro={detalhe.error} />}
-            <div className="certificate-preview">
-              <span className="eyebrow">Japiim Educadores</span>
-              <h2>Certificado de {escolhido.tipo === 'APROVACAO' ? 'conclusão' : 'participação'}</h2>
-              <p>Certificamos que</p>
-              <p className="certificate-name">{dados?.participante?.nomeCompleto ?? usuario?.nomeCompleto}</p>
-              {dados?.participante && <p>CPF {formatarCpf(dados.participante.cpf)}</p>}
-              <p>{TIPO[escolhido.tipo]}</p>
-              <h3>{escolhido.micromodulo.titulo}</h3>
-              {cargaHoraria && <p>Carga horária: {cargaHoraria}.</p>}
-              <p>
-                Concluído em{' '}
-                {new Date(escolhido.dataEmissao).toLocaleDateString('pt-BR')}.
-              </p>
-              <div className="certificate-footer">
-                <SeloInstitucional />
-                <div>
-                  {dados?.qrCode && (
-                    <img
-                      className="qr-image"
-                      src={dados.qrCode}
-                      alt={`QR code de validação do certificado ${escolhido.codigoValidacao}`}
-                    />
-                  )}
-                  <span className="certificate-code">{escolhido.codigoValidacao}</span>
-                </div>
-              </div>
-            </div>
-            <div className="button-row" style={{ marginTop: '1rem' }}>
-              {/* Não há PDF no back: imprimir / "Salvar como PDF" do navegador */}
-              <button className="btn btn-primary" type="button" onClick={() => window.print()}>
-                Baixar / imprimir certificado
-              </button>
-              <button
-                className="btn btn-secondary"
-                type="button"
-                onClick={() => void copiarCodigo(escolhido.codigoValidacao)}
-              >
-                Copiar código
-              </button>
-              <Link className="btn btn-secondary" to={`/certificados/validar/${escolhido.codigoValidacao}`}>
-                Consultar código
-              </Link>
-            </div>
-          </article>
+          {/* A chave reinicia o carregamento ao trocar o certificado selecionado. */}
+          <CertificadoSelecionado key={escolhido.codigoValidacao} certificado={escolhido} />
 
           <aside className="certificate-list" aria-label="Lista de certificados emitidos">
             {lista.data.map((c) => {
@@ -146,6 +78,75 @@ function CertificatesPage() {
         </div>
       )}
     </section>
+  )
+}
+
+function CertificadoSelecionado({ certificado }: { certificado: CertificadoLinha }) {
+  const { usuario } = useAuth()
+  const toast = useToast()
+  const detalhe = useLoad(
+    () => api<CertificadoDetalhe>(`/micromodulos/${certificado.micromodulo.id}/certificado`),
+    [certificado.micromodulo.id],
+  )
+
+  const dados = detalhe.data
+  const cargaHoraria = formatarCargaHoraria(dados?.micromodulo.cargaHorariaMinutos ?? null)
+
+  async function copiarCodigo() {
+    try {
+      await navigator.clipboard.writeText(certificado.codigoValidacao)
+      toast('Código de validação copiado!')
+    } catch {
+      toast('Não foi possível copiar automaticamente. Selecione o código manualmente.')
+    }
+  }
+
+  return (
+    <article className="certificate-card">
+      {Boolean(detalhe.error) && !detalhe.loading && (
+        <div>
+          <Erro erro={detalhe.error} />
+          <button className="btn btn-secondary" type="button" onClick={detalhe.reload}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
+      <div className="certificate-preview" aria-busy={detalhe.loading}>
+        <span className="eyebrow">Japiim Educadores</span>
+        <h2>Certificado de {certificado.tipo === 'APROVACAO' ? 'conclusão' : 'participação'}</h2>
+        <p>Certificamos que</p>
+        <p className="certificate-name">{dados?.participante?.nomeCompleto ?? usuario?.nomeCompleto}</p>
+        {dados?.participante && <p>CPF {formatarCpf(dados.participante.cpf)}</p>}
+        <p>{TIPO[certificado.tipo]}</p>
+        <h3>{certificado.micromodulo.titulo}</h3>
+        {cargaHoraria && <p>Carga horária: {cargaHoraria}.</p>}
+        <p>Concluído em {new Date(certificado.dataEmissao).toLocaleDateString('pt-BR')}.</p>
+        <div className="certificate-footer">
+          <SeloInstitucional />
+          <div>
+            {dados?.qrCode && (
+              <img
+                className="qr-image"
+                src={dados.qrCode}
+                alt={`QR code de validação do certificado ${certificado.codigoValidacao}`}
+              />
+            )}
+            <span className="certificate-code">{certificado.codigoValidacao}</span>
+          </div>
+        </div>
+      </div>
+      <div className="button-row" style={{ marginTop: '1rem' }}>
+        <button className="btn btn-primary" type="button" disabled={!dados} onClick={() => window.print()}>
+          {detalhe.loading ? 'Preparando certificado…' : 'Baixar / imprimir certificado'}
+        </button>
+        <button className="btn btn-secondary" type="button" onClick={() => void copiarCodigo()}>
+          Copiar código
+        </button>
+        <Link className="btn btn-secondary" to={`/certificados/validar/${certificado.codigoValidacao}`}>
+          Consultar código
+        </Link>
+      </div>
+    </article>
   )
 }
 
