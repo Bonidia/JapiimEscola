@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { api, get } from './helpers/api.js'
+import QRCode from 'qrcode'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { get, post } from './helpers/api.js'
 import {
   criarAdmin,
   criarAutor,
@@ -85,19 +86,50 @@ describe('Dados do certificado (RF19)', () => {
     expect(body.micromodulo.cargaHorariaMinutos).toBeNull()
   })
 
-  it('a validação pública mostra a carga horária e nunca o CPF', async () => {
-    const r = await api('GET', '/certificados/validar/JAP-AAA')
+  it('exige autenticação para listar, consultar ou emitir certificados do participante', async () => {
+    const caminho = `/micromodulos/${prompts}/certificado`
 
-    expect(r.status).toBe(200)
-    expect(r.body).toMatchObject({
+    expect((await get('/me/certificados')).status).toBe(401)
+    expect((await get(caminho)).status).toBe(401)
+    expect((await post(caminho, undefined)).status).toBe(401)
+  })
+
+  it('lista e consulta apenas certificados do participante autenticado', async () => {
+    const { status, body } = await get('/me/certificados', ana.token)
+
+    expect(status).toBe(200)
+    expect(body).toHaveLength(1)
+    expect(body[0]).toMatchObject({ codigoValidacao: 'JAP-AAA', micromodulo: { id: prompts } })
+    expect((await get(`/micromodulos/${etica}/certificado`, ana.token)).status).toBe(404)
+  })
+
+  it('usa o endereço público do certificado como destino do QR Code', async () => {
+    vi.stubEnv('APP_URL', 'https://educadores.example')
+    try {
+      const { status, body } = await get(`/micromodulos/${prompts}/certificado`, ana.token)
+      const url = 'https://educadores.example/certificados/validar/JAP-AAA'
+
+      expect(status).toBe(200)
+      expect(body.urlValidacao).toBe(url)
+      expect(body.qrCode).toBe(await QRCode.toDataURL(url, { margin: 1, width: 240 }))
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('permite validar sem autenticação e retorna apenas os dados públicos', async () => {
+    const { status, body } = await get('/certificados/validar/JAP-AAA')
+
+    expect(status).toBe(200)
+    expect(body).toEqual({
       valido: true,
       nomeParticipante: 'Ana Lima',
       micromodulo: 'Prompts',
       cargaHorariaMinutos: 15,
       tipo: 'APROVACAO',
+      dataEmissao: '2026-11-02T13:00:00.000Z',
+      codigoValidacao: 'JAP-AAA',
     })
-    expect(r.body.dataEmissao).toBeTruthy()
-    expect(JSON.stringify(r.body)).not.toContain('11122233344')
   })
 })
 

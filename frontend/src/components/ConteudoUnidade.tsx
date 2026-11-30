@@ -15,10 +15,39 @@ const ROTULO_TIPO: Record<Unidade['tipoConteudo'], string> = {
 
 type DecisaoApresentacao =
   | { modo: 'invalido'; motivo: string }
-  | { modo: 'texto'; texto: string }
+  | { modo: 'texto' }
   | { modo: 'imagem'; url: string }
   | { modo: 'video-direto'; url: string }
   | { modo: 'link-externo'; url: string; rotulo: string }
+
+// O piloto foi cadastrado como texto simples. Reconhecer os títulos já
+// presentes evita atribuir semântica de título a parágrafos de outros conteúdos.
+const TITULOS_PILOTO = new Set([
+  'Tudo começa com uma necessidade',
+  'Um primeiro pedido',
+  'Dar contexto ajuda',
+  'Aplicando ao exemplo',
+  'O que realmente importa?',
+  'Compare os pedidos',
+  'O que mudou?',
+  'Um prompt não precisa ser perfeito',
+  'Um bom prompt não garante uma boa resposta',
+  'Antes de usar, revise',
+  'Cuidado com dados pessoais',
+  'Para fechar',
+])
+
+function TextoUnidade({ texto }: { texto: string }) {
+  const blocos = texto.split(/(?:\r?\n[ \t]*){2,}/)
+
+  return (
+    <div className="prompt-example study-copy unit-copy">
+      {blocos.map((bloco, indice) => TITULOS_PILOTO.has(bloco.trim())
+        ? <h2 key={indice}>{bloco}</h2>
+        : <p key={indice}>{bloco}</p>)}
+    </div>
+  )
+}
 
 function urlHttpSegura(raw: string | null | undefined): URL | null {
   const valor = raw?.trim()
@@ -34,9 +63,8 @@ function urlHttpSegura(raw: string | null | undefined): URL | null {
 
 function decidirApresentacao(unidade: Unidade): DecisaoApresentacao {
   if (unidade.tipoConteudo === 'TEXTO') {
-    const texto = unidade.conteudoTexto?.trim()
-    if (!texto) return { modo: 'invalido', motivo: 'Conteúdo textual ausente.' }
-    return { modo: 'texto', texto }
+    if (!unidade.conteudoTexto?.trim()) return { modo: 'invalido', motivo: 'Conteúdo textual ausente.' }
+    return { modo: 'texto' }
   }
 
   const parsed = urlHttpSegura(unidade.urlMidia)
@@ -111,8 +139,6 @@ export default function ConteudoUnidade({
         </div>
       )}
 
-      {decisao.modo === 'texto' && <div className="prompt-example">{decisao.texto}</div>}
-
       {decisao.modo === 'imagem' && (
         <>
           {estadoImagem === 'carregando' && (
@@ -140,7 +166,6 @@ export default function ConteudoUnidade({
               onDisponibilidade?.({ id: unidade.id, pronta: false })
             }}
           />
-          {descricao && <p className="unit-caption">{descricao}</p>}
         </>
       )}
 
@@ -160,7 +185,6 @@ export default function ConteudoUnidade({
           >
             Seu navegador não oferece suporte à reprodução deste vídeo.
           </video>
-          {descricao && <div className="prompt-example">{descricao}</div>}
         </>
       )}
 
@@ -178,9 +202,9 @@ export default function ConteudoUnidade({
           <p className="form-note">
             O conteúdo abre no site de origem. Após estudar, volte a esta página para avançar. Se não abrir, confira a conexão e as permissões no site de origem.
           </p>
-          {descricao && <div className="prompt-example">{descricao}</div>}
         </>
       )}
+      {decisao.modo !== 'invalido' && descricao && <TextoUnidade texto={descricao} />}
     </>
   )
 }
