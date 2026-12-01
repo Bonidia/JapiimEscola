@@ -1,5 +1,7 @@
 # Passagem: diagnóstico e entrada no estudo — Mariana → Sabrina
 
+> **Registro histórico de desenvolvimento:** este documento registra uma etapa intermediária da implementação e validação do sistema, realizada em novembro de 2026. Os resultados e as pendências descritos correspondem ao estado do projeto naquele período. Para consultar a situação consolidada do MVP entregue, consulte o README principal e o relatório de validação final.
+
 > Atualização de 05/11/2026: a segunda etapa foi assumida pela Mariana na branch
 > `feat/front-estudo-validacao`, a partir do merge do PR #33 (`ec13c11`). O contrato
 > de progresso foi integrado por ID de retomada. Alterações, testes atuais e

@@ -1,5 +1,7 @@
 # Etapa 2 — progresso, retomada e mídias
 
+> **Registro histórico de desenvolvimento:** este documento registra uma etapa intermediária da implementação e validação do sistema, realizada em novembro de 2026. Os resultados e as pendências descritos correspondem ao estado do projeto naquele período. Para consultar a situação consolidada do MVP entregue, consulte o README principal e o relatório de validação final.
+
 Registro: 05/11/2026. Branch `feat/front-estudo-validacao`, base `ec13c11`
 (merge do PR #33). A integração da Mariana permanece: diagnóstico antes do
 catálogo/progresso/atividade, distinção de 404 específico, diagnóstico vazio,
