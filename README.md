@@ -21,6 +21,25 @@ O CPF aparece no certificado autenticado. A validação pública apresenta os da
 
 O seed disponibiliza a formação **Primeiros passos com prompts na prática docente: clareza, contexto e revisão crítica**, que contém um micromódulo de 15 minutos, quatro unidades, diagnóstico, atividade obrigatória e avaliação final. Os três PNGs das unidades de imagem estão em `frontend/public/midia/piloto/` e são servidos pelo frontend.
 
+## Validação do MVP
+
+A versão funcional de referência da entrega acadêmica foi validada em ambiente local em 1º de dezembro de 2026.
+
+| Indicador                                                 | Resultado     |
+| --------------------------------------------------------- | ------------- |
+| Testes automatizados de front-end                         | 40 aprovados  |
+| Testes automatizados de back-end                          | 157 aprovados |
+| Integração contínua                                       | Aprovada      |
+| Migrations versionadas                                    | 10            |
+| Participantes simultâneos no cenário de carga documentado | 50            |
+
+Consulte os principais materiais técnicos:
+
+- [Relatório de validação final](docs/validacao-final.md)
+- [Documentação da API](docs/api.md)
+- [Relatório de teste de carga](docs/teste-carga.md)
+- [Integração contínua](https://github.com/Bonidia/JapiimEscola/actions)
+
 ## Tecnologias
 
 | Área | Versões de referência |

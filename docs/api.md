@@ -2,7 +2,7 @@
 
 Referência das rotas de catálogo (formações, micromódulos, unidades de conteúdo e banco de questões), do fluxo editorial, da administração de contas e da exportação de dados de pesquisa. As rotas da jornada do participante (diagnóstico, avaliação final, atividade, progresso e certificados) não estão descritas aqui.
 
-> As seções marcadas com **(RF22)** e **(RF17)** dependem dos PRs #19, #20 e #21.
+As referências aos requisitos funcionais identificam as funcionalidades associadas a cada conjunto de rotas. O histórico de implementação e integração está disponível nos Pull Requests do repositório.
 
 ## Convenções
 
